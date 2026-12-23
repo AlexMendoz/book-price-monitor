@@ -67,6 +67,7 @@ no revierte los precios ya guardados: puedes regenerar sin repetir el scrapeo.
 | `npm run dev` | Solo sincronizacion, reutilizando el mismo servicio |
 | `npm run build-reports` | Todos los reportes, menu y recursos; sin scrapeo ni Telegram |
 | `npm run chart-all` | Reporte global desde el historico conservado |
+| `npm run chart-all-iphone` | Reporte global estatico para abrir localmente en iPhone |
 | `npm run chart-all-shareable` | Reporte global autocontenido |
 | `npm run chart -- <bookId>` | Grafica individual; consulta los IDs con `list-books` |
 | `npm run merge-chart-all -- <reporte.html>` | Recupera historia de un HTML global a SQLite y regenera |
