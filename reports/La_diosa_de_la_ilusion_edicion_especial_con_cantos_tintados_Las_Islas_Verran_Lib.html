@@ -10,6 +10,7 @@
     border-radius: 6px; color: #334155; font: 13px/1.45 Arial, sans-serif; }
   .price-gaps strong::before { content: ''; display: inline-block; width: 20px; height: 3px;
     background: #7c3aed; margin-right: 6px; vertical-align: middle; }
+  .price-gaps.open-gap strong::before { background: none; height: 0; border-top: 3px dotted #7c3aed; }
   .price-gaps summary { cursor: pointer; }
   .price-gaps ul { margin: 6px 0 0; padding-left: 18px; max-height: 9em; overflow-y: auto; }
 
@@ -78,7 +79,7 @@
       <h2>Precios</h2>
       <canvas id="priceChart"></canvas>
     </div>
-<p class="price-gaps"><strong>Sin registro:</strong> 17 mar 2026 al 28 mar 2026</p>
+<p class="price-gaps open-gap"><strong>Sin registros desde el 20 de abril de 2026</strong> (253 días).</p><p class="price-gaps"><strong>Sin registro:</strong> 17 mar 2026 al 28 mar 2026</p>
 
     <div class="chart-block">
       <h2>Descuento (%)</h2>
@@ -386,9 +387,44 @@
       }
     };
   }
+  function drawOpenGap(ctx, point, right) {
+    if (!point || point.skip) return;
+    ctx.save();
+    ctx.strokeStyle = '#7c3aed';
+    ctx.lineWidth = 2.5;
+    ctx.lineCap = 'round';
+    ctx.setLineDash([1, 6]);
+    ctx.beginPath();
+    ctx.moveTo(Math.min(point.x + 5, right), point.y);
+    ctx.lineTo(right, point.y);
+    ctx.stroke();
+    ctx.restore();
+  }
+  function priceChartAxis(axis, labels) {
+    const ticks = axis.ticks.filter((_, i) => window.innerWidth > 720 || axis.ticks.length < 5 || i % 2 === 0);
+    return {
+      points: values => values.map((y, i) => ({ x: axis.positions[i], y })),
+      scale: {
+        type: 'linear', min: 0, max: 1,
+        afterBuildTicks: scale => { scale.ticks = ticks.map(tick => ({ value: tick.position })); },
+        ticks: { maxRotation: 0, autoSkip: false, callback: (_, i) => ticks[i].label, color: '#76675d' },
+        grid: { display: window.innerWidth > 720 }
+      },
+      tooltip: { callbacks: { title: items => labels[items[0]?.dataIndex] } },
+      extension: {
+        id: 'openGap',
+        afterDatasetsDraw(chart) {
+          if (!axis.open || !chart.isDatasetVisible(1)) return;
+          const point = chart.getDatasetMeta(1).data[axis.open.from];
+          drawOpenGap(chart.ctx, point, chart.chartArea.right);
+        }
+      }
+    };
+  }
 
     const gaps = [{"from":5,"to":6,"label":"17 mar 2026 al 28 mar 2026"}];
     const labels = ["16 mar 2026, 1:55 p.m.","16 mar 2026, 2:01 p.m.","16 mar 2026, 2:22 p.m.","16 mar 2026, 2:22 p.m.","16 mar 2026, 2:22 p.m.","16 mar 2026, 2:22 p.m.","29 mar 2026, 4:10 p.m.","29 mar 2026, 4:10 p.m.","29 mar 2026, 4:11 p.m.","29 mar 2026, 4:11 p.m.","30 mar 2026, 12:24 a.m.","30 mar 2026, 12:24 a.m.","30 mar 2026, 7:02 a.m.","30 mar 2026, 7:02 a.m.","2 abr 2026, 7:24 p.m.","2 abr 2026, 7:25 p.m.","3 abr 2026, 1:17 p.m.","3 abr 2026, 1:19 p.m.","3 abr 2026, 1:21 p.m.","3 abr 2026, 2:12 p.m.","3 abr 2026, 2:12 p.m.","3 abr 2026, 10:08 p.m.","3 abr 2026, 10:08 p.m.","6 abr 2026, 12:32 p.m.","6 abr 2026, 12:32 p.m.","6 abr 2026, 4:06 p.m.","6 abr 2026, 4:06 p.m.","6 abr 2026, 4:47 p.m.","6 abr 2026, 4:48 p.m.","6 abr 2026, 4:55 p.m.","6 abr 2026, 4:55 p.m.","6 abr 2026, 11:31 p.m.","9 abr 2026, 10:50 a.m.","9 abr 2026, 10:52 a.m.","9 abr 2026, 10:55 a.m.","13 abr 2026, 10:27 a.m.","14 abr 2026, 12:02 p.m.","17 abr 2026, 11:59 a.m.","20 abr 2026, 12:06 p.m."];
+    const axis = priceChartAxis({"positions":[0,0.000014144903681794618,0.00006487241979278076,0.00006518406692207218,0.00006629169885572201,0.00006660366764377157,0.045486462304341876,0.04548751139438155,0.0454885760044563,0.045488884756656765,0.04667879100974405,0.046679433442698745,0.047639445838951223,0.04763973782468893,0.05985110809152772,0.059853002782235196,0.06243900044212173,0.062443939954633744,0.06244783005544732,0.0625719790378249,0.0625723432359538,0.06371988498001967,0.06372018878671673,0.07275151311331565,0.07275233676077322,0.07326783685695071,0.07326812080121946,0.07336869324201645,0.07336898349883832,0.07338754546079422,0.07338783306393133,0.07434172738998199,0.08292827256035872,0.0829333099375479,0.08293998475885271,0.09676825785221607,0.10047044473473193,0.11088570184748717,0.12132539851227109],"ticks":[{"position":0,"label":"16 mar 2026"},{"position":0.25,"label":"27 may 2026"},{"position":0.5,"label":"7 ago 2026"},{"position":0.75,"label":"18 oct 2026"},{"position":1,"label":"29 dic 2026"}],"open":{"from":38,"days":253,"since":"20 de abril de 2026"}}, labels);
     const listPrices = [1159.97,1159.97,1159.97,1159.97,1159.97,1159.97,1154.51,1154.51,1154.51,1154.51,1154.51,1154.51,1154.51,1154.51,1164.01,1164.01,1164.01,1164.01,1164.01,1164.01,1164.01,1164.01,1164.01,1164.01,1164.01,1164.01,1164.01,1153.46,1153.46,1164.01,1164.01,1164.01,1148.08,1148.08,1148.08,1148.08,1148.08,1148.62,1148.62];
     const discountedPrices = [579.99,579.99,579.99,579.99,579.99,579.99,577.26,577.26,577.26,577.26,577.26,577.26,692.71,692.71,640.21,640.21,698.41,698.41,698.41,698.41,698.41,698.41,698.41,582.01,582.01,582.01,582.01,576.73,576.73,582.01,582.01,582.01,574.04,574.04,574.04,688.85,688.85,689.17,574.31];
     const minDiscountedLine = [574.04,574.04,574.04,574.04,574.04,574.04,574.04,574.04,574.04,574.04,574.04,574.04,574.04,574.04,574.04,574.04,574.04,574.04,574.04,574.04,574.04,574.04,574.04,574.04,574.04,574.04,574.04,574.04,574.04,574.04,574.04,574.04,574.04,574.04,574.04,574.04,574.04,574.04,574.04];
@@ -396,21 +432,22 @@
 
     new Chart(document.getElementById('priceChart'), {
       type: 'line',
+      plugins: [axis.extension],
       data: {
         labels,
         datasets: [
           {
             label: 'Precio lista',
-            data: listPrices
+            data: axis.points(listPrices)
           },
           {
             label: 'Precio con descuento',
-            data: discountedPrices,
+            data: axis.points(discountedPrices),
             ...priceLine(gaps)
           },
           {
             label: 'Precio mínimo histórico',
-            data: minDiscountedLine,
+            data: axis.points(minDiscountedLine),
             borderColor: '#dc2626',
             borderDash: [6, 6],
             pointRadius: 0,
@@ -421,6 +458,8 @@
         ]
       },
       options: {
+        scales: { x: axis.scale },
+        plugins: { tooltip: axis.tooltip },
         responsive: true,
         maintainAspectRatio: false
       }
@@ -433,11 +472,13 @@
         datasets: [
           {
             label: 'Descuento %',
-            data: discountPercents
+            data: axis.points(discountPercents)
           }
         ]
       },
       options: {
+        scales: { x: axis.scale },
+        plugins: { tooltip: axis.tooltip },
         responsive: true,
         maintainAspectRatio: false
       }
