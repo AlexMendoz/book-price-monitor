@@ -13,7 +13,7 @@ test('membership removal and seven-day expiry preserve history and last-seen dat
   const bookId = await upsertBook({ title: 'A', author: null, productUrl: 'a', imageUrl: null });
   const a = await upsertWishlist({ name:'A', url:'a' }), b = await upsertWishlist({ name:'B', url:'b' });
   await linkBookToWishlist(a, bookId); await linkBookToWishlist(b, bookId);
-  await createPriceSnapshot({ bookId, listPrice:200, discountedPrice:100, discountPercent:50, currency:'MXN' });
+  await createPriceSnapshot({ bookId, runId:'current', listPrice:200, discountedPrice:100, discountPercent:50, currency:'MXN' });
   await reconcileWishlist(a, []);
   assert.equal((await getDealRankingByWishlist(a)).length, 0);
   assert.equal((await getDealRankingByWishlist(b)).length, 1);

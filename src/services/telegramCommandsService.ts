@@ -330,7 +330,7 @@ async function sendWishlistBookSelector(
     return;
   }
 
-  const ranking = await getDealRankingByWishlist(wishlistId);
+  const ranking = await getDealRankingByWishlist(wishlistId, 'history');
 
   if (ranking.length === 0) {
     await telegramSendMessage({
@@ -410,7 +410,7 @@ async function sendBookHistoricalPriceSummary(
     return;
   }
 
-  const ranking = await getDealRankingByWishlist(wishlistId);
+  const ranking = await getDealRankingByWishlist(wishlistId, 'history');
   const item = ranking.find((row) => row.bookId === bookId);
 
   if (!item) {
@@ -436,8 +436,9 @@ async function sendBookHistoricalPriceSummary(
   lines.push('');
   lines.push(`<b>${escapeHtml(item.title)}</b>`);
   lines.push(`Autor: ${escapeHtml(item.author ?? 'Autor desconocido')}`);
-  lines.push(`Precio actual (lista): ${formatMoney(item.currentListPrice, item.currency)}`);
-  lines.push(`Precio actual (descuento): ${formatMoney(item.currentDiscountedPrice, item.currency)}`);
+  const label = item.priceExpiresAt ? 'Precio actual' : 'Último registro (no vigente)';
+  lines.push(`${label} (lista): ${formatMoney(item.currentListPrice, item.currency)}`);
+  lines.push(`${label} (descuento): ${formatMoney(item.currentDiscountedPrice, item.currency)}`);
   lines.push(`Precio histórico más bajo: ${formatMoney(item.historicalMinDiscountedPrice, item.currency)}`);
 
   if (item.productUrl) {

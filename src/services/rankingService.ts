@@ -1,7 +1,8 @@
 import { calculateDealMetrics } from './dealMetrics';
 import { restorePublishedHistory } from './historyArchiveService';
-import { activeBookCondition, activeMembershipCondition } from './activity';
-import { and, asc, desc, eq, inArray } from 'drizzle-orm';
+import { activeMembershipCondition, fromLatestRun, inActiveWishlist } from './activity';
+import { priceExpiresAt } from './priceValidity.cjs';
+import { and, asc, desc, eq, getTableColumns, inArray } from 'drizzle-orm';
 import { db } from '../db/client';
 import { books, priceSnapshots, wishlistBooks, wishlists } from '../db/schema';
 
@@ -24,6 +25,7 @@ export type RankedBookDeal = {
   hasHighDiscount: boolean;
   looksLikeInflatedBasePrice: boolean;
   dealScore: number;
+  priceExpiresAt: number;
 };
 
 type SnapshotRow = {
@@ -34,6 +36,7 @@ type SnapshotRow = {
   discountPercent: number | null;
   currency: string;
   scrapedAt: string;
+  fromLatestRun: boolean;
 };
 
 type RankedBookSource = {
@@ -55,13 +58,13 @@ export async function getDealRanking(): Promise<RankedBookDeal[]> {
       imageUrl: books.imageUrl,
     })
     .from(books)
-    .where(activeBookCondition())
+    .where(inActiveWishlist())
     .orderBy(asc(books.title));
 
   return buildRanking(allBooks);
 }
 
-export async function getDealRankingByWishlist(wishlistId: number): Promise<RankedBookDeal[]> {
+export async function getDealRankingByWishlist(wishlistId: number, mode: 'offers' | 'history' = 'offers'): Promise<RankedBookDeal[]> {
   await restorePublishedHistory();
   const wishlistLinkedBooks = await db
     .select({
@@ -77,16 +80,16 @@ export async function getDealRankingByWishlist(wishlistId: number): Promise<Rank
     .where(and(eq(wishlistBooks.wishlistId, wishlistId), activeMembershipCondition()))
     .orderBy(asc(books.title));
 
-  return buildRanking(wishlistLinkedBooks);
+  return buildRanking(wishlistLinkedBooks, mode);
 }
 
-async function buildRanking(bookList: RankedBookSource[]): Promise<RankedBookDeal[]> {
+async function buildRanking(bookList: RankedBookSource[], mode: 'offers' | 'history' = 'offers'): Promise<RankedBookDeal[]> {
   const ranking: RankedBookDeal[] = [];
 
   const historyByBook = new Map<number, SnapshotRow[]>();
   for (let offset = 0; offset < bookList.length; offset += 500) {
     const ids = bookList.slice(offset, offset + 500).map(book => book.id);
-    const rows = await db.select().from(priceSnapshots).where(inArray(priceSnapshots.bookId, ids))
+    const rows = await db.select({ ...getTableColumns(priceSnapshots), fromLatestRun }).from(priceSnapshots).where(inArray(priceSnapshots.bookId, ids))
       .orderBy(desc(priceSnapshots.scrapedAt), desc(priceSnapshots.id));
     for (const row of rows) {
       const history = historyByBook.get(row.bookId) ?? [];
@@ -99,6 +102,8 @@ async function buildRanking(bookList: RankedBookSource[]): Promise<RankedBookDea
     if (snapshots.length === 0) continue;
 
     const current = snapshots[0];
+    const expiresAt = priceExpiresAt(current);
+    if (!expiresAt && mode === 'offers') continue;
     const previous = snapshots[1] ?? null;
 
     const metrics = calculateDealMetrics(current, previous, snapshots.slice(1).map(row => row.discountedPrice));
@@ -114,6 +119,7 @@ async function buildRanking(bookList: RankedBookSource[]): Promise<RankedBookDea
       currentDiscountedPrice: current.discountedPrice,
       currentDiscountPercent: current.discountPercent,
       ...metrics,
+      priceExpiresAt: expiresAt,
     });
   }
 

@@ -17,14 +17,18 @@ async function runJob() {
   console.log(result);
   await buildReports();
   const lines: string[] = [];
+  let expiresAt = Infinity;
   for (const wishlist of await getAllWishlists()) {
     const deals = (await getDealRankingByWishlist(wishlist.id)).filter(item => item.isNewHistoricalLow || (item.dropVsPrevious ?? 0) > 0 || item.hasHighDiscount).slice(0, 5);
     if (!deals.length) continue;
+    expiresAt = Math.min(expiresAt, ...deals.map(item => item.priceExpiresAt));
     lines.push(`<b>Wishlist: ${escapeHtml(wishlist.name)}</b>`, '');
     for (const item of deals) lines.push(...formatDealLines(item), '');
   }
   if (lines.length) {
-    for (const text of splitTelegramMessage(lines.join('\n').trim())) await notify(process.env, text, true);
+    for (const text of splitTelegramMessage(lines.join('\n').trim())) {
+      await notify(process.env, text, true, { runId: result.runId, expiresAt });
+    }
   }
   console.log('Job completado: precios, reportes y menu actualizados.');
 }
