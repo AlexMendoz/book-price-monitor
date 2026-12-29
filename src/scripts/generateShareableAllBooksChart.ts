@@ -1,12 +1,8 @@
 import '../config/loadEnv';
-import { generateAllBooksChartReport } from './generateAllBooksChart';
+import { generateShareableReport } from './generateAllBooksChart';
 
 async function main() {
-  const outputPath = await generateAllBooksChartReport({
-    embedImages: true,
-    selfContainedCharts: true,
-    outputFileName: 'historico_todos_los_libros_compartible.html',
-  });
+  const outputPath = await generateShareableReport();
 
   console.log(`Reporte global compartible generado en: ${outputPath}`);
 }

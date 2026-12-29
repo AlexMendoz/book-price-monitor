@@ -2,7 +2,7 @@ import { formatMoney, formatSignedMoney, formatPercent, escapeHtml } from '../ut
 import { formatDealLines } from './dealPresentation';
 import { getAllWishlists } from './reportService';
 import { getDealRankingByWishlist } from './rankingService';
-import { generateAllBooksChartReport } from '../scripts/generateAllBooksChart';
+import { generateShareableReport } from '../scripts/generateAllBooksChart';
 import {
   telegramAnswerCallbackQuery,
   telegramSendDocument,
@@ -170,11 +170,7 @@ async function sendGlobalReportHtml(chatId: string | number) {
       text: 'Generando el reporte global compartible, espera un momento...',
     });
 
-    const reportPath = await generateAllBooksChartReport({
-      embedImages: true,
-      selfContainedCharts: true,
-      outputFileName: 'historico_todos_los_libros_compartible.html',
-    });
+    const reportPath = await generateShareableReport();
 
     await telegramSendDocument({
       chatId,

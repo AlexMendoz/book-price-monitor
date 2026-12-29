@@ -6,7 +6,10 @@ const { saveJson, retry, backupDatabase, githubRepository, waitForPages } = requ
 const outbox = require('../../src/services/notificationOutbox.cjs');
 
 const root = path.resolve(__dirname, '../..');
-const publishable = file => file === 'index.html' || file === 'reports/history.json' || /^reports\/[^/]+\.html$/.test(file);
+const publishable = file => [
+  'index.html', 'reports/index.html', 'reports/history.json',
+  'reports/historico_todos_los_libros.html', 'reports/ranking_ofertas.html',
+].includes(file);
 
 function command(program, args, cwd, env = process.env) {
   const result = spawnSync(program, args, { cwd, env, encoding: 'utf8', timeout: 10 * 60 * 1000, maxBuffer: 32 * 1024 * 1024 });

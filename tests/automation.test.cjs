@@ -15,7 +15,8 @@ test('timer randomizes each daily run within a two-hour morning window', () => {
 });
 
 test('automation only permits public report files, never products, secrets or source', () => {
-  for (const file of ['index.html', 'reports/history.json', 'reports/ranking_ofertas.html']) assert.equal(publishable(file), true);
+  for (const file of ['index.html', 'reports/index.html', 'reports/history.json', 'reports/historico_todos_los_libros.html', 'reports/ranking_ofertas.html']) assert.equal(publishable(file), true);
+  for (const file of ['reports/otro.html', 'reports/historico_todos_los_libros_compartible.html', 'exports/libro.html']) assert.equal(publishable(file), false);
   for (const file of ['.env', 'data/prices.db', 'private-products/report.html', 'src/index.ts', 'reports/private/data.json', 'reports/../.env']) assert.equal(publishable(file), false);
 });
 test('automation includes staged, unstaged and new files without splitting spaces', () => {

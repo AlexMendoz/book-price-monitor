@@ -5,7 +5,7 @@ import { isAtHistoricalLow } from '../services/dealMetrics';
 import { priceExpiresAt } from '../services/priceValidity.cjs';
 import { priceAxis, priceGaps, openGapScript, gapColor, gapStyles, gapSummary, priceLineScript } from '../utils/priceTimeline';
 import { wishlistMarker, wishlistMarkerStyles } from '../utils/wishlistMarker';
-import { reportsDirectory, writeHistoryArchive } from '../services/historyArchiveService';
+import { exportsDirectory, reportsDirectory, writeHistoryArchive } from '../services/historyArchiveService';
 import '../config/loadEnv';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -40,7 +40,7 @@ export type GenerateAllBooksChartOptions = {
   historyRows?: Omit<HistoryRow, 'fromLatestRun'>[];
   cutoff?: string | null;
   embedImages?: boolean;
-  outputFileName?: string;
+  exportOnly?: boolean;
   selfContainedCharts?: boolean;
 };
 
@@ -61,20 +61,24 @@ export async function generateAllBooksChartReport(
   const historyRows = rows.map(({ fromLatestRun, ...row }) => row);
   const html = buildHtml(preparedBooks, { ...options, historyRows, cutoff });
 
-  const outputDir = reportsDirectory();
+  const outputDir = options.exportOnly ? exportsDirectory() : reportsDirectory();
   if (!fs.existsSync(outputDir)) {
     fs.mkdirSync(outputDir, { recursive: true });
   }
 
   const outputPath = path.join(
     outputDir,
-    options.outputFileName ?? 'historico_todos_los_libros.html'
+    options.exportOnly ? 'historico_todos_los_libros_compartible.html' : 'historico_todos_los_libros.html'
   );
-  writeHistoryArchive(historyRows);
+  if (!options.exportOnly) writeHistoryArchive(historyRows);
   fs.writeFileSync(outputPath + '.tmp', html, 'utf8');
   fs.renameSync(outputPath + '.tmp', outputPath);
 
   return outputPath;
+}
+
+export function generateShareableReport() {
+  return generateAllBooksChartReport({ selfContainedCharts: true, exportOnly: true });
 }
 
 async function main() {

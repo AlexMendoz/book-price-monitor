@@ -1,3 +1,8 @@
-import { prepareReportSite } from '../../src/services/reportSite.mjs';
+import { buildPages } from '../../src/services/reportSite.mjs';
 
-prepareReportSite().catch(error => { console.error(error); process.exitCode = 1; });
+if (!process.env.GITHUB_ACTIONS) {
+  const { config } = await import('dotenv');
+  config({ path: ['.env.local', '.env'] });
+}
+
+await buildPages();

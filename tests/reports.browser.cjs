@@ -91,6 +91,28 @@ const book=(id,title,price,minimum,active)=>({bookId:id,title,author:null,produc
    assert.deepEqual(errors,[]);
    await page.close();
   }
-  console.log('Browser OK: desktop/mobile, filters, single points and offline fallback.');
+  const {buildPages}=await import('../src/services/reportSite.mjs');
+  const options={reportsDir:dir,buildDir:path.join(dir,'build')};
+  for(const name of ['historico_todos_los_libros.html','ranking_ofertas.html']) {
+    fs.writeFileSync(path.join(dir,name),'<p>Reporte</p>');
+  }
+  const site=await buildPages({...options,showBirthday:true});
+  const menu=pathToFileURL(path.join(site,'index.html')).href;
+  const page=await browser.newPage({viewport:{width:390,height:844}});
+  await page.route('https://**',route=>route.abort());
+  await page.goto(menu);
+  await page.locator('.report-link--roses').click();
+  assert.ok(await page.locator('#birthday-modal').isVisible());
+  await page.locator('#birthday-no').click();
+  assert.equal(await page.locator('#birthday-progress-bar').evaluate(el=>el.style.width),'4%');
+  for(let i=0;i<10;i++) await page.locator('#birthday-yes').click();
+  assert.ok(await page.locator('.birthday-modal__final').isVisible());
+  await page.waitForURL('**/rosas_rojas/index.html');
+  await buildPages({...options,showBirthday:false});
+  await page.goto(menu);
+  assert.equal(await page.locator('.report-link').count(),2);
+  assert.equal(await page.locator('#birthday-modal').count(),0);
+  await page.close();
+  console.log('Browser OK: desktop/mobile, filters, offline charts and optional birthday surprise.');
  }finally{await browser.close();}
 })().catch(error=>{console.error(error);process.exitCode=1;});

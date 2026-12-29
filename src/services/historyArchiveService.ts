@@ -4,6 +4,7 @@ import path from 'node:path';
 import { sqlite } from '../db/client';
 
 export const reportsDirectory = () => path.resolve(process.env.REPORTS_DIR || './reports');
+export const exportsDirectory = () => path.resolve(process.env.EXPORTS_DIR || './exports');
 export type ArchiveRow = {
   bookId: number; title: string; author: string | null; productUrl: string | null;
   imageUrl: string | null; isActive: boolean; currency: string;

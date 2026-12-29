@@ -35,8 +35,9 @@ debe estar disponible en el entorno del servicio de usuario.
   `.automation/backups/`. Conserva los siete ultimos respaldos correctos. Un
   fallo al respaldar detiene la recoleccion. No restaura respaldos automaticamente.
 - Ejecuta run-job-headless: extrae, genera reportes/menu y encola oportunidades.
-- Solo si termina bien, permite publicar index.html, reports/*.html (nivel
-  superior) y reports/history.json. Hace commit si hay cambios y push sin force.
+- Solo si termina bien, permite versionar los dos menus, el historico web,
+  el ranking y reports/history.json. Hace commit si hay cambios y push sin force.
+  Pages solo recibe el sitio montado en build/pages, sin exportaciones ni respaldos.
 - El push activa el workflow existente de Pages. No modifica la carpeta de
   desarrollo ni agrega productos privados, secretos o bases de datos a Git.
 - Confirma el workflow deploy-pages.yml para el SHA exacto enviado a master;

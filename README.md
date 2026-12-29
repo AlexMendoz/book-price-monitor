@@ -36,15 +36,16 @@ npm run run-job-manual
 npm run preview
 ```
 
-Abre `http://127.0.0.1:4173`. El servidor usa `reports/` como raiz: no crees otra
-carpeta `reports` dentro de ella ni copies archivos manualmente.
+Abre `http://127.0.0.1:4173`. La vista previa prepara y sirve `build/pages/`
+con los mismos archivos que Pages. Reinicia `npm run preview` despues de
+regenerar los reportes o cambiar la configuracion. No copies carpetas a mano.
 
 El job realiza, en orden:
 
 1. Extrae y valida todas las wishlists.
 2. Guarda libros, membresias y una observacion por libro y ejecucion en una transaccion.
-3. Regenera reportes global, compartible y ranking, y actualiza las graficas individuales existentes.
-4. Prepara el menu y copia los recursos de `rosas_rojas/`.
+3. Regenera el historico web y el ranking de ofertas.
+4. Actualiza el respaldo `reports/history.json` y los menus de dos reportes.
 5. Notifica las ofertas por Telegram si esta configurado.
 
 Una extraccion vacia o incompleta aborta la sincronizacion antes de persistir
@@ -65,13 +66,12 @@ no revierte los precios ya guardados: puedes regenerar sin repetir el scrapeo.
 | `npm run run-job-headless` | Flujo completo sin UI; falla si requiere verificacion humana |
 | `npm run run-job` | Flujo completo con las opciones del entorno |
 | `npm run dev` | Solo sincronizacion, reutilizando el mismo servicio |
-| `npm run build-reports` | Todos los reportes, menu y recursos; sin scrapeo ni Telegram |
+| `npm run build-reports` | Historico, ranking y menu; sin scrapeo ni Telegram |
 | `npm run chart-all` | Reporte global desde el historico conservado |
-| `npm run chart-all-iphone` | Reporte global estatico para abrir localmente en iPhone |
-| `npm run chart-all-shareable` | Reporte global autocontenido |
-| `npm run chart -- <bookId>` | Grafica individual; consulta los IDs con `list-books` |
+| `npm run chart-all-shareable` | HTML autocontenido bajo demanda en `exports/` |
+| `npm run chart -- <bookId>` | Grafica individual en `exports/`; consulta los IDs con `list-books` |
 | `npm run merge-chart-all -- <reporte.html>` | Recupera historia de un HTML global a SQLite y regenera |
-| `npm run prepare-site` | Menu y recursos, usando el mismo armado que Pages |
+| `npm run prepare-site` | Reconstruye la carpeta temporal `build/pages/` para publicar |
 | `npm run preview` | Servidor local, puerto 4173 o variable `PORT` |
 | `npm run list-books` | Libros e identificadores locales |
 | `npm run rank-deals` | Ranking de libros activos en consola |
@@ -132,12 +132,14 @@ historico" compara ese precio con todo el historial del libro. Igualar el minimo
 no equivale a batir un record. Con "Todos" se conservan las graficas, el ultimo
 registro y el minimo aun para libros fuera de lista o sin precio vigente.
 
-Los reportes interactivos y el ranking comprueban el vencimiento al abrirse
-y mientras siguen abiertos. La version estatica para iPhone no usa JavaScript:
-indica la fecha de corte y se regenera con el job si ya existe en reports/.
+El historico web se adapta a movil y escritorio. En iPhone abre Pages en
+Safari, no en un visor de archivos sin JavaScript. El historico y el ranking
+comprueban el vencimiento al abrirse y mientras siguen abiertos.
 
-El reporte compartible dibuja sus graficas sin dependencias externas. El global
-normal usa Chart.js y dispone de un renderizador local de respaldo si no carga.
+El global usa Chart.js y dispone de un renderizador local si la descarga falla.
+El compartible no necesita recursos externos. Ambos requieren JavaScript.
+Las exportaciones bajo demanda no actualizan `history.json`, no se versionan
+y no se publican. Puedes cambiar su destino mediante `EXPORTS_DIR`.
 
 Si entre dos precios faltan mas de tres dias completos (hora de Ciudad de
 Mexico), el tramo que los une cambia de verde a violeta. Con tres dias o menos
@@ -155,6 +157,7 @@ Sin una sincronizacion verificable, no se extrapolan fechas del archivo.
 
 Configura `TELEGRAM_BOT_TOKEN` y `TELEGRAM_CHAT_ID` para notificaciones del job.
 El bot interactivo ofrece `/start`, `/listas`, `/ofertas` y `/reporte_global`.
+Este ultimo genera el HTML compartible en el momento de solicitarlo.
 Los mensajes extensos se dividen en varios envios conservando los bloques HTML.
 
 Ejemplo de cron cada seis horas, ajustando la ruta:
@@ -170,12 +173,24 @@ indicado dentro del archivo antes de retirarlo.
 ## GitHub Pages
 
 Despues del job o `build-reports`, revisa y versiona los cambios de `reports/`,
-incluido `history.json`. El push a `master` publica los HTML versionados; Pages
-prepara el menu y los recursos, pero no scrapea ni consulta tu base local.
+incluido `history.json`. El push a `master` prepara un sitio limpio con el menu,
+`historico_todos_los_libros.html` y `ranking_ofertas.html`. No publica la carpeta
+`reports/` completa, no scrapea ni consulta tu base local. Los precios historicos
+siguen incluidos en el HTML global, no como archivo JSON independiente en Pages.
 En GitHub selecciona `Settings > Pages > Source: GitHub Actions`.
 
-La tarjeta de cumpleanos sigue deshabilitada en `src/services/reportSite.mjs`.
-No es necesario modificar HTML generados para habilitarla.
+### Sorpresa opcional
+
+Por defecto `SHOW_BIRTHDAY_SURPRISE=false`. Ni la tarjeta, ni el popup, ni
+la ruta `rosas_rojas/` se incluyen en el sitio desactivado. Los originales
+siguen versionados en `rosas_rojas/`; esto no los hace privados en el repositorio.
+
+- Local: usa `SHOW_BIRTHDAY_SURPRISE=true npm run preview` o configura la
+  variable en `.env`. Para desactivarla vuelve a `false` y reinicia la vista previa.
+- Pages: en `Settings > Secrets and variables > Actions > Variables` crea
+  `SHOW_BIRTHDAY_SURPRISE` con valor `true`. Ejecuta `Deploy Reports To GitHub Pages`
+  manualmente o haz push a `master`. Para retirarla, elimina la variable o
+  usa `false` y vuelve a desplegar. El archivo `.env` local no se envia a GitHub.
 
 ## Estructura y bitacora
 
@@ -186,6 +201,7 @@ No es necesario modificar HTML generados para habilitarla.
 - `src/services/dealMetrics.ts`: reglas comunes de ofertas.
 - `src/services/buildReportsService.ts`: generacion completa en carpeta temporal.
 - `src/services/reportSite.mjs`: menu y recursos comunes a local y Pages.
+- `src/services/birthdaySurprise.mjs`: tarjeta, popup y copia opcional de las rosas.
 - `drizzle/`: migraciones y metadatos versionados, aplicados tambien al abrir la base.
 - `tests/`: pruebas aisladas; `tests/reports.browser.cjs` valida escritorio y movil.
 - [Bitacora de auditoria](bitacora/2026-09-29-auditoria.md): hallazgos, resoluciones, commits y validaciones.

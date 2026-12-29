@@ -25,7 +25,7 @@ variantes, vendedores y bloqueos pueden impedir una lectura verificable.
 - Reporte: `private-products/report.html`.
 - Sesion del navegador: `private-products/browser-profile/`.
 - `data/` y `private-products/` estan excluidos de Git.
-- GitHub Pages sigue publicando solo `reports/`, que corresponde a libros.
+- GitHub Pages publica solo `build/pages/`, sin datos ni reportes de productos privados.
 - El servidor de productos escucha en `127.0.0.1:4174` y solo sirve el reporte.
   No expone SQLite, configuracion ni archivos del perfil.
 - No hay notificaciones Telegram para productos en esta primera version.

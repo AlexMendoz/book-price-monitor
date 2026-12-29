@@ -28,13 +28,15 @@ jobs:
       - name: Setup Pages
         uses: actions/configure-pages@v5
 
-      - name: Generate index.html for reports
+      - name: Prepare public reports
+        env:
+          SHOW_BIRTHDAY_SURPRISE: ${{ vars.SHOW_BIRTHDAY_SURPRISE || 'false' }}
         run: node .github/scripts/generate-reports-index.mjs
 
       - name: Upload artifact
         uses: actions/upload-pages-artifact@v4
         with:
-          path: reports
+          path: build/pages
 
   deploy:
     environment:

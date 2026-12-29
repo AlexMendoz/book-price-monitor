@@ -12,7 +12,6 @@ const { upsertWishlist, linkBookToWishlist, reconcileWishlist } = require('../sr
 const { createPriceSnapshot } = require('../src/services/priceSnapshotService.ts');
 const { getDealRanking, getDealRankingByWishlist } = require('../src/services/rankingService.ts');
 const { generateAllBooksChartReport } = require('../src/scripts/generateAllBooksChart.ts');
-const { generateIphoneReport } = require('../src/scripts/generateIphoneStaticGlobalReport.ts');
 const { enqueue, flush } = require('../src/services/notificationOutbox.cjs');
 
 test('only valid latest-run prices strictly younger than seven days qualify', () => {
@@ -55,17 +54,10 @@ test('a second sync invalidates old offers without losing history, including que
   assert.match(html,/Sin precio disponible/);
   assert.match(html,/Precio desactualizado/);
   assert.equal(JSON.parse(fs.readFileSync(path.join(root,'history.json'))).rows.length,9);
-  generateIphoneReport();
-  const phone = fs.readFileSync(path.join(root,'historico_todos_los_libros_iphone.html'),'utf8');
-  assert.equal((phone.match(/<article class="book-card [^"]*current-min/g)||[]).length,1);
-  assert.match(phone,/<article class="book-card active low under-500 under-600 under-700 current-min">/);
-  assert.equal((phone.match(/<svg /g)||[]).length,5);
-  for (const report of [html,phone]) {
-    const cards = report.match(/<article\b[\s\S]*?<\/article>/g);
-    const marked = cards.filter(card=>card.includes('<span class="wishlist-marker">Fuera de lista</span>'));
-    assert.equal(marked.length,1);
-    assert.match(marked[0],/^<article\b[^>]*inactive/);
-  }
+  const cards = html.match(/<article\b[\s\S]*?<\/article>/g);
+  const marked = cards.filter(card=>card.includes('<span class="wishlist-marker">Fuera de lista</span>'));
+  assert.equal(marked.length,1);
+  assert.match(marked[0],/^<article\b[^>]*inactive/);
 
   const env = {DATABASE_URL:process.env.DATABASE_URL,TELEGRAM_BOT_TOKEN:'fake',TELEGRAM_CHAT_ID:'fake'};
   const expiresAt = Date.now()+60000;

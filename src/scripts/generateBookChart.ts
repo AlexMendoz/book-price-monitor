@@ -1,4 +1,4 @@
-import { reportsDirectory } from '../services/historyArchiveService';
+import { exportsDirectory } from '../services/historyArchiveService';
 import { escapeHtml, formatCdmxDateTime } from '../utils/format.cjs';
 import '../config/loadEnv';
 import fs from 'node:fs';
@@ -210,7 +210,7 @@ ${gapSummary(gaps, axis.open)}
 </html>
   `.trim();
 
-  const outputDir = reportsDirectory();
+  const outputDir = exportsDirectory();
   if (!fs.existsSync(outputDir)) {
     fs.mkdirSync(outputDir, { recursive: true });
   }
