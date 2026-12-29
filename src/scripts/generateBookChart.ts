@@ -4,6 +4,7 @@ import '../config/loadEnv';
 import fs from 'node:fs';
 import path from 'node:path';
 import { getBookPriceHistory } from '../services/reportService';
+import { priceGaps, gapStyles, gapSummary, priceLineScript } from '../utils/priceTimeline';
 
 export async function generateBookChartReport(bookId: number) {
   if (!Number.isInteger(bookId) || bookId <= 0) throw new Error('Indica un bookId entero positivo.');
@@ -18,10 +19,11 @@ export async function generateBookChartReport(bookId: number) {
   const author = history[0].author ?? 'Autor desconocido';
   const currency = history[0].currency ?? 'MXN';
 
-  const labels = history.map((row) => formatCdmxDateTime(row.scrapedAt));
-  const listPrices = history.map((row) => row.listPrice);
-  const discountedPrices = history.map((row) => row.discountedPrice);
-  const discountPercents = history.map((row) => row.discountPercent);
+  const labels = history.map(row => formatCdmxDateTime(row.scrapedAt));
+  const listPrices = history.map(row => row.listPrice);
+  const discountedPrices = history.map(row => row.discountedPrice);
+  const discountPercents = history.map(row => row.discountPercent);
+  const gaps = priceGaps(history.map(row => row.scrapedAt), discountedPrices);
   const minDiscountedPrice = discountedPrices.reduce<number | null>(
     (min, current) => {
       if (current === null) return min;
@@ -42,6 +44,7 @@ export async function generateBookChartReport(bookId: number) {
   <title>Historial de precios - ${escapeHtml(title)}</title>
   <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
   <style>
+    ${gapStyles}
     body {
       font-family: Arial, sans-serif;
       margin: 24px;
@@ -107,6 +110,7 @@ export async function generateBookChartReport(bookId: number) {
       <h2>Precios</h2>
       <canvas id="priceChart"></canvas>
     </div>
+${gapSummary(gaps)}
 
     <div class="chart-block">
       <h2>Descuento (%)</h2>
@@ -137,6 +141,8 @@ export async function generateBookChartReport(bookId: number) {
   </div>
 
   <script>
+    ${priceLineScript}
+    const gaps = ${JSON.stringify(gaps)};
     const labels = ${JSON.stringify(labels)};
     const listPrices = ${JSON.stringify(listPrices)};
     const discountedPrices = ${JSON.stringify(discountedPrices)};
@@ -154,7 +160,8 @@ export async function generateBookChartReport(bookId: number) {
           },
           {
             label: 'Precio con descuento',
-            data: discountedPrices
+            data: discountedPrices,
+            ...priceLine(gaps)
           },
           {
             label: 'Precio mínimo histórico',

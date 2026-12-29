@@ -1,5 +1,5 @@
 import { restorePublishedHistory } from './historyArchiveService';
-import { activeBookCondition, activeMembershipCondition } from './activity';
+import { activeMembershipCondition, fromLatestRun, inActiveWishlist } from './activity';
 import { and, asc, eq, sql } from 'drizzle-orm';
 import { db } from '../db/client';
 import { books, priceSnapshots, wishlistBooks, wishlists } from '../db/schema';
@@ -49,7 +49,8 @@ export async function getAllBooksPriceHistory() {
       author: books.author,
       productUrl: books.productUrl,
       imageUrl: books.imageUrl,
-      isActive: sql<boolean>`CASE WHEN ${activeBookCondition()} THEN 1 ELSE 0 END`.mapWith(Boolean),
+      isActive: sql<boolean>`CASE WHEN ${inActiveWishlist()} THEN 1 ELSE 0 END`.mapWith(Boolean),
+      fromLatestRun,
       currency: priceSnapshots.currency,
       listPrice: priceSnapshots.listPrice,
       discountedPrice: priceSnapshots.discountedPrice,

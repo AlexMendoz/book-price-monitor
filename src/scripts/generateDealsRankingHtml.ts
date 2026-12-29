@@ -254,10 +254,10 @@ function buildHtml(
       <p class="subtitle">Generado el ${escapeHtml(generatedAt)}</p>
 
       <div class="summary">
-        <div class="summary-chip">Libros evaluados: ${ranking.length}</div>
-        <div class="summary-chip">Mínimos históricos: ${ranking.filter(x => x.isHistoricalLow).length}</div>
-        <div class="summary-chip">Descuento alto: ${ranking.filter(x => x.hasHighDiscount).length}</div>
-        <div class="summary-chip">Sospechosos: ${ranking.filter(x => x.looksLikeInflatedBasePrice).length}</div>
+        <div class="summary-chip">Precios vigentes: <span id="count">${ranking.length}</span></div>
+        <div class="summary-chip">Mínimos históricos: <span id="lows">${ranking.filter(x => x.isHistoricalLow).length}</span></div>
+        <div class="summary-chip">Descuento alto: <span id="discounts">${ranking.filter(x => x.hasHighDiscount).length}</span></div>
+        <div class="summary-chip">Sospechosos: <span id="warnings">${ranking.filter(x => x.looksLikeInflatedBasePrice).length}</span></div>
       </div>
     </section>
 
@@ -298,7 +298,7 @@ function buildHtml(
             }
 
             return `
-              <tr>
+              <tr data-expires="${item.priceExpiresAt}" data-low="${item.isHistoricalLow}" data-discount="${item.hasHighDiscount}" data-warning="${item.looksLikeInflatedBasePrice}">
                 <td class="rank">${index + 1}</td>
                 <td>
                   <div class="book-cell">
@@ -336,7 +336,26 @@ function buildHtml(
         </tbody>
       </table>
     </section>
+    <p id="empty" ${ranking.length ? 'hidden' : ''}>No hay precios vigentes en la última actualización.</p>
   </div>
+  <script>
+    function refreshRanking() {
+      const now = Date.now();
+      const rows = [...document.querySelectorAll('tbody tr')].filter(row => {
+        if (Number(row.dataset.expires) > now) return true;
+        row.remove();
+        return false;
+      });
+      rows.forEach((row, i) => row.querySelector('.rank').textContent = i + 1);
+      document.getElementById('count').textContent = rows.length;
+      document.getElementById('empty').hidden = !!rows.length;
+      for (const [id, flag] of [['lows', 'low'], ['discounts', 'discount'], ['warnings', 'warning']]) {
+        document.getElementById(id).textContent = rows.filter(row => row.dataset[flag] === 'true').length;
+      }
+      if (rows.length) setTimeout(refreshRanking, Math.min(...rows.map(row => Number(row.dataset.expires))) - now);
+    }
+    refreshRanking();
+  </script>
 </body>
 </html>
   `.trim();

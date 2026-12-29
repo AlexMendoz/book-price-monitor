@@ -121,13 +121,28 @@ El reporte global tiene busqueda y dos selectores:
 - **Orden y wishlist:** nombre, descuento, precio ascendente o solo libros dentro/fuera de lista.
 - **Precio:** todos, mas barato entre los resultados, en su minimo historico o por debajo de un limite.
 
-"Mas barato" compara los precios dentro de la busqueda y estado seleccionados,
-incluyendo empates. "En su minimo historico" compara cada libro con su propio
-historial. Igualar el minimo no equivale a batir un nuevo record; la primera
-observacion establece una referencia y no cuenta como nuevo record.
+Los filtros de precio, el ranking y las oportunidades de Telegram solo consideran
+libros en una wishlist activa con precio positivo en la ultima sincronizacion
+confirmada en SQLite y menos de siete dias desde esa lectura. Se distingue cada
+ejecucion, incluso si hay varias el mismo dia. Un archivo importado sin identificador
+de ejecucion aporta historial, no ofertas vigentes.
+
+"Mas barato" conserva los empates entre resultados vigentes. "En su minimo
+historico" compara ese precio con todo el historial del libro. Igualar el minimo
+no equivale a batir un record. Con "Todos" se conservan las graficas, el ultimo
+registro y el minimo aun para libros fuera de lista o sin precio vigente.
+
+Los reportes interactivos y el ranking comprueban el vencimiento al abrirse
+y mientras siguen abiertos. La version estatica para iPhone no usa JavaScript:
+indica la fecha de corte y se regenera con el job si ya existe en reports/.
 
 El reporte compartible dibuja sus graficas sin dependencias externas. El global
 normal usa Chart.js y dispone de un renderizador local de respaldo si no carga.
+
+Si entre dos precios faltan mas de tres dias completos (hora de Ciudad de
+Mexico), el tramo que los une cambia de verde a violeta. Con tres dias o menos
+sigue verde. Bajo la grafica se muestra el intervalo violeta mas reciente;
+despliegalo para consultar los anteriores. No se agregan precios al historial.
 
 ## Telegram y automatizacion
 

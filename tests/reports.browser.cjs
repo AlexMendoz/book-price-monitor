@@ -5,20 +5,40 @@ const {chromium}=require('playwright');
 const dir=fs.mkdtempSync(path.join(os.tmpdir(),'report-browser-'));
 process.env.DATABASE_URL=path.join(dir,'test.db');process.env.HISTORY_AUTO_RESTORE='false';
 const {buildHtml}=require('../src/scripts/generateAllBooksChart.ts');
-const book=(id,title,price,minimum,active)=>({bookId:id,title,author:null,productUrl:null,imageUrl:null,reportImageSrc:null,currency:'MXN',labels:['29 sept 2026'],listPrices:[400],discountedPrices:[price],discountPercents:[25],currentListPrice:400,currentDiscountedPrice:price,currentDiscountPercent:25,historicalMinDiscountedPrice:minimum,historicalMaxDiscountedPrice:400,isActive:active,lastScrapedAt:'29 sept 2026'});
+const book=(id,title,price,minimum,active)=>({bookId:id,title,author:null,productUrl:null,imageUrl:null,reportImageSrc:null,currency:'MXN',labels:['29 sept 2026'],timestamps:['2026-09-29T10:00:00Z'],listPrices:[400],discountedPrices:[price],discountPercents:[25],currentListPrice:400,currentDiscountedPrice:price,currentDiscountPercent:25,historicalMinDiscountedPrice:minimum,historicalMaxDiscountedPrice:400,isActive:active,lastScrapedAt:'29 sept 2026'});
 (async()=>{
  const browser=await chromium.launch({headless:true});
  try{
   for(const selfContainedCharts of [true,false])for(const width of [1280,390]){
    const file=path.join(dir,`report-${selfContainedCharts}-${width}.html`);
-   fs.writeFileSync(file,buildHtml([book(1,'Árbol caro',300,300,true),book(2,'Arbol barato',200,100,true),book(3,'Fuera',50,50,false)],{selfContainedCharts}));
+   const expires = Date.now() + 60000;
+   fs.writeFileSync(file,buildHtml([
+     {...book(1,'Árbol caro',300,300,true),priceExpiresAt:expires},
+     {...book(2,'Arbol barato',200,100,true),priceExpiresAt:expires},
+     {...book(3,'Fuera',50,50,false),priceExpiresAt:expires},
+     {...book(4,'Vencido',10,10,true),priceExpiresAt:Date.now()-1,
+       labels:['24 dic 2026','2 ene 2027','6 ene 2027'],
+       timestamps:['2026-12-24T15:00:00Z','2027-01-02T15:00:00Z','2027-01-06T15:00:00Z'],
+       listPrices:[100,110,110],discountedPrices:[30,20,10],discountPercents:[70,82,91]}
+   ],{selfContainedCharts}));
    const page=await browser.newPage({viewport:{width,height:850}});const errors=[];
    page.on('pageerror',e=>errors.push(e.message));
    await page.route('https://cdn.jsdelivr.net/**',route=>route.abort());
    await page.goto(pathToFileURL(file).href);
    await page.waitForFunction(()=>document.querySelector('canvas').width>0);
    assert.equal(await page.locator('select').count(),2);
-   assert.equal(await page.locator('.book-card:visible').count(),3);
+   assert.equal(await page.locator('.book-card:visible').count(),4);
+   assert.equal(await page.locator('.book-card--historical-low').count(),1);
+   assert.equal(await page.locator('.status-badge--stale').count(),2);
+   assert.match(await page.locator('.price-gaps').textContent(),/Sin registro: 25 dic 2026 al 1 ene 2027/);
+   const colors=await page.locator('#chart-book-4').evaluate(canvas=>{
+     const [a,b,c]=canvas._datasetPoints[1];
+     const pixel=(p,q)=>Array.from(canvas.getContext('2d').getImageData((p.x+q.x)/2,(p.y+q.y)/2,1,1).data).slice(0,3);
+     return [pixel(a,b),pixel(b,c)];
+   });
+   assert.deepEqual(colors,[[124,58,237],[15,118,110]]);
+   assert.equal(await page.locator('.price-gaps strong').evaluate(label =>
+     getComputedStyle(label,'::before').backgroundColor), 'rgb(124, 58, 237)');
    await page.locator('#searchInput').fill('arbol');
    await page.locator('#priceFilterSelect').selectOption('current_min');
    assert.equal(await page.locator('.book-card:visible .book-title').textContent(),'Arbol barato');
@@ -27,6 +47,8 @@ const book=(id,title,price,minimum,active)=>({bookId:id,title,author:null,produc
    await page.locator('#searchInput').fill('');
    await page.locator('#sortSelect').selectOption('wishlist_inactive');
    await page.locator('#priceFilterSelect').selectOption('current_min');
+   assert.equal(await page.locator('.book-card:visible').count(),0);
+   await page.locator('#priceFilterSelect').selectOption('all');
    assert.equal(await page.locator('.book-card:visible .book-title').textContent(),'Fuera');
    await page.locator('#sortSelect').selectOption('title');
    await page.locator('#priceFilterSelect').selectOption('all');
@@ -38,6 +60,13 @@ const book=(id,title,price,minimum,active)=>({bookId:id,title,author:null,produc
    }));
    assert.ok(visiblePoints,'Single observation must be visible after filtering');
    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth),'No horizontal overflow');
+   await page.evaluate(time=>{Date.now=()=>time;},expires);
+   await page.locator('#priceFilterSelect').selectOption('historical_low');
+   assert.equal(await page.locator('.book-card--historical-low').count(),0);
+   assert.equal(await page.locator('.book-card:visible').count(),0);
+   await page.locator('#priceFilterSelect').selectOption('all');
+   assert.equal(await page.locator('.book-card:visible').count(),4);
+   assert.equal(await page.locator('.status-badge--stale').count(),4);
    assert.deepEqual(errors,[]);
    await page.close();
   }

@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { generateAllBooksChartReport } from '../scripts/generateAllBooksChart';
 import { generateDealsRankingReport } from '../scripts/generateDealsRankingHtml';
+import { generateIphoneReport } from '../scripts/generateIphoneStaticGlobalReport';
 import { generateBookChartReport, sanitizeFileName } from '../scripts/generateBookChart';
 import { getAllBooks, getAllBooksPriceHistory } from './reportService';
 import { reportsDirectory } from './historyArchiveService';
@@ -18,6 +19,7 @@ export async function buildReports(): Promise<void> {
     await generateAllBooksChartReport();
     await generateAllBooksChartReport({ embedImages: true, selfContainedCharts: true, outputFileName: 'historico_todos_los_libros_compartible.html' });
     await generateDealsRankingReport();
+    if (fs.existsSync(path.join(staging, 'historico_todos_los_libros_iphone.html'))) generateIphoneReport(staging);
     for (const book of await getAllBooks()) {
       if (fs.existsSync(path.join(staging, sanitizeFileName(book.title) + '.html'))) await generateBookChartReport(book.id);
     }

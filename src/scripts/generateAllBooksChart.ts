@@ -2,6 +2,8 @@ import { filterAndSortBooks } from '../utils/reportFilters.cjs';
 import { getCachedCover, mapWithConcurrency, seedCoverCache } from '../services/coverCacheService';
 import { formatMoney, formatPercent, escapeHtml, formatCdmxDateTime } from '../utils/format.cjs';
 import { isAtHistoricalLow } from '../services/dealMetrics';
+import { priceExpiresAt } from '../services/priceValidity.cjs';
+import { priceGaps, gapColor, gapStyles, gapSummary, priceLineScript } from '../utils/priceTimeline';
 import { reportsDirectory, writeHistoryArchive } from '../services/historyArchiveService';
 import '../config/loadEnv';
 import fs from 'node:fs';
@@ -19,6 +21,7 @@ export type BookHistory = {
   reportImageSrc: string | null;
   currency: string;
   labels: string[];
+  timestamps: string[];
   listPrices: Array<number | null>;
   discountedPrices: Array<number | null>;
   discountPercents: Array<number | null>;
@@ -28,11 +31,12 @@ export type BookHistory = {
   historicalMinDiscountedPrice: number | null;
   historicalMaxDiscountedPrice: number | null;
   isActive: boolean;
+  priceExpiresAt: number;
   lastScrapedAt: string;
 };
 
 export type GenerateAllBooksChartOptions = {
-  historyRows?: HistoryRow[];
+  historyRows?: Omit<HistoryRow, 'fromLatestRun'>[];
   embedImages?: boolean;
   outputFileName?: string;
   selfContainedCharts?: boolean;
@@ -50,7 +54,9 @@ export async function generateAllBooksChartReport(
   const books = groupHistoryByBook(rows);
   restoreEmbeddedCovers(books);
   const preparedBooks = options.embedImages !== false ? await embedBookImages(books) : books;
-  const html = buildHtml(preparedBooks, { ...options, historyRows: rows });
+  // Run membership is local and temporary, not part of the portable price archive.
+  const historyRows = rows.map(({ fromLatestRun, ...row }) => row);
+  const html = buildHtml(preparedBooks, { ...options, historyRows });
 
   const outputDir = reportsDirectory();
   if (!fs.existsSync(outputDir)) {
@@ -61,7 +67,7 @@ export async function generateAllBooksChartReport(
     outputDir,
     options.outputFileName ?? 'historico_todos_los_libros.html'
   );
-  writeHistoryArchive(rows);
+  writeHistoryArchive(historyRows);
   fs.writeFileSync(outputPath + '.tmp', html, 'utf8');
   fs.renameSync(outputPath + '.tmp', outputPath);
 
@@ -93,6 +99,7 @@ function groupHistoryByBook(rows: HistoryRow[]): BookHistory[] {
         reportImageSrc: createCoverPlaceholderDataUrl(row.title),
         currency: row.currency ?? 'MXN',
         labels: [formattedScrapedAt],
+        timestamps: [row.scrapedAt],
         listPrices: [row.listPrice],
         discountedPrices: [row.discountedPrice],
         discountPercents: [row.discountPercent],
@@ -102,12 +109,14 @@ function groupHistoryByBook(rows: HistoryRow[]): BookHistory[] {
         historicalMinDiscountedPrice: row.discountedPrice,
         historicalMaxDiscountedPrice: row.discountedPrice,
         isActive: row.isActive,
+        priceExpiresAt: row.isActive ? priceExpiresAt(row) : 0,
         lastScrapedAt: formattedScrapedAt,
       });
       continue;
     }
 
     existing.labels.push(formattedScrapedAt);
+    existing.timestamps.push(row.scrapedAt);
     existing.listPrices.push(row.listPrice);
     existing.discountedPrices.push(row.discountedPrice);
     existing.discountPercents.push(row.discountPercent);
@@ -116,6 +125,7 @@ function groupHistoryByBook(rows: HistoryRow[]): BookHistory[] {
     existing.currentDiscountedPrice = row.discountedPrice;
     existing.currentDiscountPercent = row.discountPercent;
     existing.isActive = row.isActive;
+    existing.priceExpiresAt = row.isActive ? priceExpiresAt(row) : 0;
     existing.lastScrapedAt = formattedScrapedAt;
 
     if (row.discountedPrice !== null) {
@@ -180,26 +190,31 @@ function createCoverPlaceholderDataUrl(title: string): string {
   return `data:image/svg+xml;charset=UTF-8,${encodeURIComponent(svg)}`;
 }
 
-function isCurrentHistoricalLow(book: BookHistory): boolean {
-  return isAtHistoricalLow(book.currentDiscountedPrice, book.historicalMinDiscountedPrice);
-}
-
-export function buildHtml(books: BookHistory[], options: GenerateAllBooksChartOptions): string {
+export function buildHtml(history: BookHistory[], options: GenerateAllBooksChartOptions): string {
+  const now = Date.now();
+  const books = history.map(book => {
+    const hasPrice = book.currentDiscountedPrice !== null && book.currentDiscountedPrice > 0;
+    const current = book.isActive && hasPrice && book.priceExpiresAt > now;
+    const low = current && isAtHistoricalLow(book.currentDiscountedPrice, book.historicalMinDiscountedPrice);
+    const gaps = priceGaps(book.timestamps, book.discountedPrices);
+    return { ...book, current, low, hasPrice, gaps };
+  });
   const generatedAt = new Date().toLocaleString('es-MX');
   const useSelfContainedCharts = options.selfContainedCharts === true;
   const chartData = books.map((book) => ({
-    minDiscountedLine: book.discountedPrices.map((value) =>
-      value === null ? null : book.historicalMinDiscountedPrice
-    ),
+    minDiscountedLine: book.discountedPrices.map(value =>
+      value === null ? null : book.historicalMinDiscountedPrice),
+    gaps: book.gaps,
     bookId: book.bookId,
-    labels: book.labels.map((label) => shortenDateForAxis(label)),
-    mobileLabels: book.labels.map((label) => shortenDateForAxis(label)),
+    labels: book.labels.map(shortenDateForAxis),
     listPrices: book.listPrices,
     discountedPrices: book.discountedPrices,
     discountPercents: book.discountPercents,
     title: book.title,
     currentDiscountPercent: book.currentDiscountPercent,
-    isHistoricalLow: isCurrentHistoricalLow(book),
+    isHistoricalLow: book.low,
+    priceExpiresAt: book.current ? book.priceExpiresAt : 0,
+    lastScrapedAt: book.lastScrapedAt,
   }));
   const chartScriptTag = useSelfContainedCharts
     ? ''
@@ -218,6 +233,7 @@ export function buildHtml(books: BookHistory[], options: GenerateAllBooksChartOp
   <script type="application/json" id="price-history">${JSON.stringify({ version: 1, rows: options.historyRows ?? [] }).replaceAll('<', '\\u003c')}</script>
   ${chartScriptTag}
   <style>
+    ${gapStyles}
     :root {
       --bg: #f4f1ea;
       --card: #fffdf8;
@@ -389,16 +405,9 @@ export function buildHtml(books: BookHistory[], options: GenerateAllBooksChartOp
     }
 
     .book-card--historical-low {
-      background: linear-gradient(180deg, #fff7ed 0%, #fffdf8 56%);
-      border-color: #ea580c;
-      box-shadow: 0 16px 44px rgba(234, 88, 12, 0.2);
-    }
-
-    .book-card--inactive.book-card--historical-low {
-      border-color: #ea580c;
-      box-shadow:
-        0 16px 44px rgba(234, 88, 12, 0.18),
-        inset 0 0 0 2px rgba(148, 163, 184, 0.28);
+      background: linear-gradient(180deg, #ecfdf5 0%, #fffdf8 56%);
+      border-color: #059669;
+      box-shadow: 0 16px 44px rgba(5, 150, 105, 0.16);
     }
 
     .book-top {
@@ -457,16 +466,17 @@ export function buildHtml(books: BookHistory[], options: GenerateAllBooksChartOp
       line-height: 1;
     }
 
-    .status-badge--inactive {
+    .status-badges:empty { display: none; }
+    .status-badge--inactive, .status-badge--stale {
       background: #e2e8f0;
       color: #334155;
       border: 1px solid #cbd5e1;
     }
 
     .status-badge--historical-low {
-      background: #ffedd5;
-      color: #9a3412;
-      border: 1px solid #fdba74;
+      background: #d1fae5;
+      color: #065f46;
+      border: 1px solid #6ee7b7;
     }
 
     .stats {
@@ -620,7 +630,7 @@ export function buildHtml(books: BookHistory[], options: GenerateAllBooksChartOp
   <div class="container">
     <section class="hero">
       <h1>Histórico global de libros</h1>
-      <p>Reporte generado el ${escapeHtml(generatedAt)}. Cada tarjeta muestra el precio actual y su evolución histórica.</p>
+      <p>Reporte generado el ${escapeHtml(generatedAt)}. Los filtros de precio solo incluyen libros en lista con precio en la última actualización y menos de 7 días de antigüedad.</p>
       <div class="summary">
         <div class="summary-chip">Libros con historial: ${books.length}</div>
         <div class="summary-chip">Total de snapshots: ${books.reduce((acc, book) => acc + book.labels.length, 0)}</div>
@@ -661,12 +671,13 @@ export function buildHtml(books: BookHistory[], options: GenerateAllBooksChartOp
     <section id="booksGrid" class="books-grid">
       ${books.map((book) => `
         <article
-          class="book-card${book.isActive ? '' : ' book-card--inactive'}${isCurrentHistoricalLow(book) ? ' book-card--historical-low' : ''}"
+          class="book-card${book.isActive ? '' : ' book-card--inactive'}${book.low ? ' book-card--historical-low' : ''}"
           data-title="${escapeHtml(book.title.toLocaleLowerCase('es-MX'))}"
           data-discount="${book.currentDiscountPercent ?? Number.NEGATIVE_INFINITY}"
           data-price="${book.currentDiscountedPrice ?? Number.POSITIVE_INFINITY}"
           data-active="${book.isActive ? 'true' : 'false'}"
-          data-historical-low="${isCurrentHistoricalLow(book) ? 'true' : 'false'}"
+          data-price-expires="${book.current ? book.priceExpiresAt : 0}"
+          data-historical-low="${book.low}"
         >
           <div class="book-top">
             ${
@@ -685,25 +696,21 @@ export function buildHtml(books: BookHistory[], options: GenerateAllBooksChartOp
                     ? `<a href="${escapeHtml(book.productUrl)}" target="_blank" rel="noopener noreferrer">Abrir libro</a>`
                     : ''
                 }
-                ${
-                  !book.isActive || isCurrentHistoricalLow(book)
-                    ? `<div class="status-badges">
-                        ${!book.isActive ? '<span class="status-badge status-badge--inactive">Fuera de lista</span>' : ''}
-                        ${isCurrentHistoricalLow(book) ? '<span class="status-badge status-badge--historical-low">Mínimo histórico</span>' : ''}
-                      </div>`
-                    : ''
-                }
+                <div class="status-badges">${!book.isActive ? '<span class="status-badge status-badge--inactive">Fuera de lista</span>' : ''}${
+                  book.low ? '<span class="status-badge status-badge--historical-low">Mínimo histórico</span>'
+                    : !book.current ? `<span class="status-badge status-badge--stale">${book.hasPrice ? 'Precio desactualizado' : 'Sin precio disponible'}</span>` : ''
+                }</div>
               </div>
             </div>
           </div>
 
           <div class="stats">
             <div class="stat">
-              <span class="stat-label">Precio actual</span>
+              <span class="stat-label price-label">${book.current ? 'Precio actual' : 'Último registro'}</span>
               <span class="stat-value">${formatMoney(book.currentDiscountedPrice, book.currency)}</span>
             </div>
             <div class="stat">
-              <span class="stat-label">Precio lista actual</span>
+              <span class="stat-label">Precio de lista</span>
               <span class="stat-value">${formatMoney(book.currentListPrice, book.currency)}</span>
             </div>
             <div class="stat">
@@ -711,7 +718,7 @@ export function buildHtml(books: BookHistory[], options: GenerateAllBooksChartOp
               <span class="stat-value">${formatMoney(book.historicalMinDiscountedPrice, book.currency)}</span>
             </div>
             <div class="stat">
-              <span class="stat-label">Descuento actual</span>
+              <span class="stat-label">Descuento</span>
               <span class="stat-value">${formatPercent(book.currentDiscountPercent)}</span>
             </div>
           </div>
@@ -726,6 +733,7 @@ export function buildHtml(books: BookHistory[], options: GenerateAllBooksChartOp
               <div class="chart-tooltip" id="tooltip-book-${book.bookId}"></div>
               <canvas id="chart-book-${book.bookId}"></canvas>
             </div>
+${gapSummary(book.gaps)}
           </div>
         </article>
       `).join('')}
@@ -741,11 +749,27 @@ export function buildHtml(books: BookHistory[], options: GenerateAllBooksChartOp
     const priceFilterSelect = document.getElementById('priceFilterSelect');
     const resultsCount = document.getElementById('resultsCount');
 
+    let expiryTimer;
     function applyFilters() {
       if (!booksGrid) return;
       const cards = [...booksGrid.querySelectorAll('.book-card')];
+      const now = Date.now();
+      let nextExpiry = Infinity;
+      for (const card of cards) {
+        const expiry = Number(card.dataset.priceExpires);
+        if (!expiry) continue;
+        if (expiry > now) { nextExpiry = Math.min(nextExpiry, expiry); continue; }
+        card.dataset.priceExpires = '0';
+        card.dataset.historicalLow = 'false';
+        card.classList.remove('book-card--historical-low');
+        card.querySelector('.price-label').textContent = 'Último registro';
+        card.querySelector('.status-badges').innerHTML = '<span class="status-badge status-badge--stale">Precio desactualizado</span>';
+      }
+      clearTimeout(expiryTimer);
+      if (Number.isFinite(nextExpiry)) expiryTimer = setTimeout(applyFilters, nextExpiry - now);
       const data = cards.map((card, index) => ({
         id: String(index), title: card.dataset.title ?? '',
+        priceExpiresAt: Number(card.dataset.priceExpires),
         price: Number.isFinite(Number(card.dataset.price)) ? Number(card.dataset.price) : null,
         discount: Number.isFinite(Number(card.dataset.discount)) ? Number(card.dataset.discount) : null,
         isActive: card.dataset.active === 'true', isHistoricalLow: card.dataset.historicalLow === 'true'
@@ -775,6 +799,7 @@ export function buildHtml(books: BookHistory[], options: GenerateAllBooksChartOp
 
 function getChartJsRendererScript(): string {
   return `
+    ${priceLineScript}
     for (const book of books) {
       const ctx = document.getElementById(\`chart-book-\${book.bookId}\`);
       if (!ctx) continue;
@@ -782,7 +807,7 @@ function getChartJsRendererScript(): string {
       new Chart(ctx, {
         type: 'line',
         data: {
-          labels: window.innerWidth <= 720 ? book.mobileLabels : book.labels,
+          labels: book.labels,
           datasets: [
             {
               label: 'Precio lista',
@@ -790,15 +815,14 @@ function getChartJsRendererScript(): string {
               borderColor: '#f59e0b',
               backgroundColor: 'rgba(245, 158, 11, 0.18)',
               tension: 0.25,
-              spanGaps: true
+              spanGaps: false
             },
             {
               label: 'Precio actual / descuento',
               data: book.discountedPrices,
-              borderColor: '#0f766e',
+              ...priceLine(book.gaps),
               backgroundColor: 'rgba(15, 118, 110, 0.2)',
-              tension: 0.25,
-              spanGaps: true
+              tension: 0.25
             },
             {
               label: 'Precio mínimo histórico',
@@ -822,7 +846,7 @@ function getChartJsRendererScript(): string {
           },
           elements: {
             point: {
-              radius: window.innerWidth <= 720 ? 0 : 2,
+              radius: 2,
               hoverRadius: window.innerWidth <= 720 ? 4 : 5
             }
           },
@@ -913,19 +937,26 @@ function getSelfContainedChartRendererScript(): string {
         ctx.setLineDash([]);
       }
 
-      let started = false;
+      let previous = null;
       for (const point of points) {
         if (!point) {
-          started = false;
+          if (!options.gaps) previous = null;
           continue;
         }
 
-        if (!started) {
+        if (!previous) {
           ctx.moveTo(point.x, point.y);
-          started = true;
         } else {
+          const stroke = options.gaps?.some(gap => gap.to === point.index) ? '${gapColor}' : color;
+          if (ctx.strokeStyle !== stroke) {
+            ctx.stroke();
+            ctx.beginPath();
+            ctx.strokeStyle = stroke;
+            ctx.moveTo(previous.x, previous.y);
+          }
           ctx.lineTo(point.x, point.y);
         }
+        previous = point;
       }
 
       ctx.stroke();
@@ -954,7 +985,7 @@ function getSelfContainedChartRendererScript(): string {
       }
     }
 
-    function renderChart(canvas, labels, datasets, activeSelection) {
+    function renderChart(canvas, labels, datasets, activeSelection, gaps) {
       const parentWidth = canvas.parentElement?.clientWidth ?? 320;
       const cssHeight = window.innerWidth <= 720 ? 320 : 260;
       const dpr = window.devicePixelRatio || 1;
@@ -1025,10 +1056,10 @@ function getSelfContainedChartRendererScript(): string {
       );
 
       drawDataset(ctx, datasetPoints[0], '#f59e0b', activeSelection?.datasetIndex === 0 ? activeSelection.index : -1);
-      drawDataset(ctx, datasetPoints[1], '#0f766e', activeSelection?.datasetIndex === 1 ? activeSelection.index : -1);
+      drawDataset(ctx, datasetPoints[1], '#0f766e', activeSelection?.datasetIndex === 1 ? activeSelection.index : -1, { gaps });
       drawDataset(
         ctx,
-        datasetPoints[2],
+        datasetPoints[2].filter(Boolean),
         '#dc2626',
         activeSelection?.datasetIndex === 2 ? activeSelection.index : -1,
         { dashed: true, drawPoints: false, lineWidth: 2 }
@@ -1091,13 +1122,14 @@ function getSelfContainedChartRendererScript(): string {
         const activeSelection = canvas._activeSelection ?? null;
         const datasetPoints = renderChart(
           canvas,
-          window.innerWidth <= 720 ? book.mobileLabels : book.labels,
+          book.labels,
           [
             { data: book.listPrices },
             { data: book.discountedPrices },
             { data: book.minDiscountedLine }
           ],
-          activeSelection
+          activeSelection,
+          book.gaps
         );
 
         canvas._datasetPoints = datasetPoints ?? [];
