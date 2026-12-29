@@ -3,12 +3,12 @@ import { getCachedCover, mapWithConcurrency, seedCoverCache } from '../services/
 import { formatMoney, formatPercent, escapeHtml, formatCdmxDateTime } from '../utils/format.cjs';
 import { isAtHistoricalLow } from '../services/dealMetrics';
 import { priceExpiresAt } from '../services/priceValidity.cjs';
-import { priceGaps, gapColor, gapStyles, gapSummary, priceLineScript } from '../utils/priceTimeline';
+import { priceAxis, priceGaps, openGapScript, gapColor, gapStyles, gapSummary, priceLineScript } from '../utils/priceTimeline';
 import { reportsDirectory, writeHistoryArchive } from '../services/historyArchiveService';
 import '../config/loadEnv';
 import fs from 'node:fs';
 import path from 'node:path';
-import { getAllBooksPriceHistory } from '../services/reportService';
+import { getAllBooksPriceHistory, getLatestSyncAt } from '../services/reportService';
 
 type HistoryRow = Awaited<ReturnType<typeof getAllBooksPriceHistory>>[number];
 
@@ -37,6 +37,7 @@ export type BookHistory = {
 
 export type GenerateAllBooksChartOptions = {
   historyRows?: Omit<HistoryRow, 'fromLatestRun'>[];
+  cutoff?: string | null;
   embedImages?: boolean;
   outputFileName?: string;
   selfContainedCharts?: boolean;
@@ -51,12 +52,13 @@ export async function generateAllBooksChartReport(
     throw new Error('No hay historial suficiente para generar el reporte global.');
   }
 
+  const cutoff = await getLatestSyncAt();
   const books = groupHistoryByBook(rows);
   restoreEmbeddedCovers(books);
   const preparedBooks = options.embedImages !== false ? await embedBookImages(books) : books;
   // Run membership is local and temporary, not part of the portable price archive.
   const historyRows = rows.map(({ fromLatestRun, ...row }) => row);
-  const html = buildHtml(preparedBooks, { ...options, historyRows });
+  const html = buildHtml(preparedBooks, { ...options, historyRows, cutoff });
 
   const outputDir = reportsDirectory();
   if (!fs.existsSync(outputDir)) {
@@ -197,7 +199,8 @@ export function buildHtml(history: BookHistory[], options: GenerateAllBooksChart
     const current = book.isActive && hasPrice && book.priceExpiresAt > now;
     const low = current && isAtHistoricalLow(book.currentDiscountedPrice, book.historicalMinDiscountedPrice);
     const gaps = priceGaps(book.timestamps, book.discountedPrices);
-    return { ...book, current, low, hasPrice, gaps };
+    const axis = priceAxis(book.timestamps, book.discountedPrices, options.cutoff);
+    return { ...book, current, low, hasPrice, gaps, axis };
   });
   const generatedAt = new Date().toLocaleString('es-MX');
   const useSelfContainedCharts = options.selfContainedCharts === true;
@@ -205,6 +208,7 @@ export function buildHtml(history: BookHistory[], options: GenerateAllBooksChart
     minDiscountedLine: book.discountedPrices.map(value =>
       value === null ? null : book.historicalMinDiscountedPrice),
     gaps: book.gaps,
+    axis: book.axis,
     bookId: book.bookId,
     labels: book.labels.map(shortenDateForAxis),
     listPrices: book.listPrices,
@@ -632,6 +636,7 @@ export function buildHtml(history: BookHistory[], options: GenerateAllBooksChart
       <h1>Histórico global de libros</h1>
       <p>Reporte generado el ${escapeHtml(generatedAt)}. Los filtros de precio solo incluyen libros en lista con precio en la última actualización y menos de 7 días de antigüedad.</p>
       <div class="summary">
+${options.cutoff ? `        <div class="summary-chip">Última sincronización: ${escapeHtml(formatCdmxDateTime(options.cutoff))}</div>` : ''}
         <div class="summary-chip">Libros con historial: ${books.length}</div>
         <div class="summary-chip">Total de snapshots: ${books.reduce((acc, book) => acc + book.labels.length, 0)}</div>
       </div>
@@ -733,7 +738,7 @@ export function buildHtml(history: BookHistory[], options: GenerateAllBooksChart
               <div class="chart-tooltip" id="tooltip-book-${book.bookId}"></div>
               <canvas id="chart-book-${book.bookId}"></canvas>
             </div>
-${gapSummary(book.gaps)}
+${gapSummary(book.gaps, book.axis.open)}
           </div>
         </article>
       `).join('')}
@@ -804,14 +809,16 @@ function getChartJsRendererScript(): string {
       const ctx = document.getElementById(\`chart-book-\${book.bookId}\`);
       if (!ctx) continue;
 
+      const axis = priceChartAxis(book.axis, book.labels);
       new Chart(ctx, {
+        plugins: [axis.extension],
         type: 'line',
         data: {
           labels: book.labels,
           datasets: [
             {
               label: 'Precio lista',
-              data: book.listPrices,
+              data: axis.points(book.listPrices),
               borderColor: '#f59e0b',
               backgroundColor: 'rgba(245, 158, 11, 0.18)',
               tension: 0.25,
@@ -819,14 +826,14 @@ function getChartJsRendererScript(): string {
             },
             {
               label: 'Precio actual / descuento',
-              data: book.discountedPrices,
+              data: axis.points(book.discountedPrices),
               ...priceLine(book.gaps),
               backgroundColor: 'rgba(15, 118, 110, 0.2)',
               tension: 0.25
             },
             {
               label: 'Precio mínimo histórico',
-              data: book.minDiscountedLine,
+              data: axis.points(book.minDiscountedLine),
               borderColor: '#dc2626',
               backgroundColor: 'rgba(220, 38, 38, 0.15)',
               borderDash: [6, 6],
@@ -842,7 +849,7 @@ function getChartJsRendererScript(): string {
           maintainAspectRatio: false,
           interaction: {
             mode: 'index',
-            intersect: false
+            intersect: !!book.axis.open
           },
           elements: {
             point: {
@@ -851,44 +858,13 @@ function getChartJsRendererScript(): string {
             }
           },
           plugins: {
+            tooltip: axis.tooltip,
             legend: {
               display: false
             }
           },
           scales: {
-            x: {
-              ticks: {
-                maxRotation: 0,
-                autoSkip: true,
-                maxTicksLimit: window.innerWidth <= 720 ? 4 : 8,
-                color: '#76675d',
-                padding: 8,
-                font: {
-                  size: window.innerWidth <= 720 ? 11 : 12
-                },
-                callback: function(value, index, ticks) {
-                  const label = this.getLabelForValue(value);
-
-                  if (window.innerWidth > 720) {
-                    return label;
-                  }
-
-                  if (ticks.length <= 4) {
-                    return label;
-                  }
-
-                  const step = Math.max(1, Math.ceil((ticks.length - 1) / 3));
-                  const isFirst = index === 0;
-                  const isLast = index === ticks.length - 1;
-                  const isStep = index % step === 0;
-
-                  return isFirst || isLast || isStep ? label : '';
-                }
-              },
-              grid: {
-                display: window.innerWidth > 720
-              }
-            },
+            x: axis.scale,
             y: {
               grid: {
                 color: 'rgba(118, 103, 93, 0.14)'
@@ -910,19 +886,7 @@ function getSelfContainedChartRendererScript(): string {
       }).format(value);
     }
 
-    function getVisibleXTickIndexes(total) {
-      if (total <= 1) return [0];
-      if (window.innerWidth <= 720) {
-        return Array.from(new Set([0, Math.floor((total - 1) / 2), total - 1]));
-      }
-
-      const maxTicks = Math.min(6, total);
-      const step = Math.max(1, Math.ceil((total - 1) / (maxTicks - 1)));
-      const indexes = [];
-      for (let i = 0; i < total; i += step) indexes.push(i);
-      if (indexes[indexes.length - 1] !== total - 1) indexes.push(total - 1);
-      return indexes;
-    }
+    ${openGapScript}
 
     function drawDataset(ctx, points, color, activePointIndex, options = {}) {
       const visible = points.filter((point) => point !== null);
@@ -985,7 +949,7 @@ function getSelfContainedChartRendererScript(): string {
       }
     }
 
-    function renderChart(canvas, labels, datasets, activeSelection, gaps) {
+    function renderChart(canvas, labels, datasets, activeSelection, gaps, axis) {
       const parentWidth = canvas.parentElement?.clientWidth ?? 320;
       const cssHeight = window.innerWidth <= 720 ? 320 : 260;
       const dpr = window.devicePixelRatio || 1;
@@ -1030,26 +994,19 @@ function getSelfContainedChartRendererScript(): string {
         ctx.fillText(compactCurrency(value), padding.left - 8, y);
       }
 
-      const tickIndexes = getVisibleXTickIndexes(labels.length);
-      for (const index of tickIndexes) {
-        const x =
-          labels.length === 1
-            ? padding.left + chartWidth / 2
-            : padding.left + (chartWidth * index) / (labels.length - 1);
-
-        ctx.textAlign = 'center';
+      for (const [index, tick] of axis.ticks.entries()) {
+        if (chartWidth < 480 && axis.ticks.length > 3 && index % 2) continue;
+        const x = padding.left + chartWidth * tick.position;
+        ctx.textAlign = tick.position === 0 ? 'left' : tick.position === 1 ? 'right' : 'center';
         ctx.textBaseline = 'top';
-        ctx.fillText(labels[index] ?? '', x, padding.top + chartHeight + 10);
+        ctx.fillText(tick.label, x, padding.top + chartHeight + 10);
       }
 
       const datasetPoints = datasets.map((dataset, datasetIndex) =>
         dataset.data.map((value, index) => {
           if (typeof value !== 'number') return null;
 
-          const x =
-            labels.length === 1
-              ? padding.left + chartWidth / 2
-              : padding.left + (chartWidth * index) / (labels.length - 1);
+          const x = padding.left + chartWidth * axis.positions[index];
           const y = padding.top + ((yMax - value) / (yMax - yMin)) * chartHeight;
           return { x, y, value, label: labels[index], datasetIndex, index };
         })
@@ -1065,6 +1022,7 @@ function getSelfContainedChartRendererScript(): string {
         { dashed: true, drawPoints: false, lineWidth: 2 }
       );
 
+      if (axis.open) drawOpenGap(ctx, datasetPoints[1][axis.open.from], padding.left + chartWidth);
       return datasetPoints;
     }
 
@@ -1129,7 +1087,8 @@ function getSelfContainedChartRendererScript(): string {
             { data: book.minDiscountedLine }
           ],
           activeSelection,
-          book.gaps
+          book.gaps,
+          book.axis
         );
 
         canvas._datasetPoints = datasetPoints ?? [];

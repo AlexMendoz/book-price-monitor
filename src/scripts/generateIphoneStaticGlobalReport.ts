@@ -2,7 +2,7 @@ import '../config/loadEnv';
 import fs from 'node:fs';
 import path from 'node:path';
 import { formatCdmxDateTime } from '../utils/format.cjs';
-import { gapColor, gapStyles, gapSummary, type PriceGap } from '../utils/priceTimeline';
+import { gapColor, gapStyles, gapSummary, type PriceGap, type PriceAxis } from '../utils/priceTimeline';
 
 type EmbeddedBook = {
   bookId: number;
@@ -16,6 +16,7 @@ type EmbeddedBook = {
   priceExpiresAt: number;
   lastScrapedAt: string;
   gaps?: PriceGap[];
+  axis?: PriceAxis;
 };
 
 type BookCard = EmbeddedBook & {
@@ -171,7 +172,7 @@ function renderBook(book: BookCard, currentMinPrice: number | null, now: number)
       <div class="stat"><span class="label">Mínimo histórico</span><span class="value">${formatMoney(min)}</span></div>
       <div class="stat"><span class="label">Descuento</span><span class="value">${formatPercent(book.discountPercents[currentIndex] ?? null)}</span></div>
     </div>
-    <div class="chart"><div class="legend"><span><i class="dot" style="background:#f59e0b"></i>Lista</span><span><i class="dot" style="background:#0f766e"></i>Con descuento</span><span><i class="dot" style="background:#dc2626"></i>Mínimo histórico</span></div>${renderChart(book, min)}${gapSummary(book.gaps ?? [])}</div>
+    <div class="chart"><div class="legend"><span><i class="dot" style="background:#f59e0b"></i>Lista</span><span><i class="dot" style="background:#0f766e"></i>Con descuento</span><span><i class="dot" style="background:#dc2626"></i>Mínimo histórico</span></div>${renderChart(book, min)}${gapSummary(book.gaps ?? [], book.axis?.open)}</div>
   </article>`;
 }
 
@@ -188,7 +189,7 @@ function renderChart(book: BookCard, min: number | null): string {
   const range = upper - lower || Math.max(upper * 0.1, 1);
   const yMin = lower - range * 0.08;
   const yMax = upper + range * 0.08;
-  const x = (index: number) => padding.left + (index / Math.max(book.labels.length - 1, 1)) * (width - padding.left - padding.right);
+  const x = (index: number) => padding.left + (book.axis?.positions[index] ?? index / Math.max(book.labels.length - 1, 1)) * (width - padding.left - padding.right);
   const y = (value: number) => padding.top + ((yMax - value) / (yMax - yMin)) * (height - padding.top - padding.bottom);
   function series(data: Array<number | null>, color: string, gaps?: PriceGap[]) {
     let path = '', points = '', bridges = '', previous = '';
@@ -213,11 +214,15 @@ function renderChart(book: BookCard, min: number | null): string {
     const gridY = y(value);
     return `<line x1="${padding.left}" y1="${gridY}" x2="${width - padding.right}" y2="${gridY}" stroke="#e7ddd1" /><text x="${padding.left - 7}" y="${gridY + 4}" text-anchor="end" font-size="11" fill="#76675d">${formatCompactMoney(value)}</text>`;
   }).join('');
-  const minPath = min === null ? '' : `<line x1="${padding.left}" y1="${y(min)}" x2="${width - padding.right}" y2="${y(min)}" stroke="#dc2626" stroke-width="2" stroke-dasharray="6 5" />`;
-  const firstLabel = book.labels[0] ?? '';
-  const lastLabel = book.labels[currentIndex(book)] ?? '';
+  const open = book.axis?.open;
+  const lastX = open ? x(open.from) : width - padding.right;
+  const minPath = min === null ? '' : `<line x1="${padding.left}" y1="${y(min)}" x2="${lastX}" y2="${y(min)}" stroke="#dc2626" stroke-width="2" stroke-dasharray="6 5" />`;
+  const lastPrice = open && book.discountedPrices[open.from];
+  const extension = lastPrice == null ? '' : `<line x1="${lastX}" y1="${y(lastPrice)}" x2="${width - padding.right}" y2="${y(lastPrice)}" stroke="${gapColor}" stroke-width="2.5" stroke-dasharray="1 6" stroke-linecap="round"/>`;
+  const firstLabel = book.axis?.ticks[0].label ?? book.labels[0] ?? '';
+  const lastLabel = book.axis?.ticks.at(-1)?.label ?? book.labels[currentIndex(book)] ?? '';
 
-  return `<svg viewBox="0 0 ${width} ${height}" role="img" aria-label="Evolución de precios de ${escapeHtml(book.title)}">${grid}${minPath}${series(book.listPrices, '#f59e0b')}${series(book.discountedPrices, '#0f766e', book.gaps ?? [])}<text x="${padding.left}" y="${height - 12}" font-size="11" fill="#76675d">${escapeHtml(firstLabel)}</text><text x="${width - padding.right}" y="${height - 12}" text-anchor="end" font-size="11" fill="#76675d">${escapeHtml(lastLabel)}</text></svg>`;
+  return `<svg viewBox="0 0 ${width} ${height}" role="img" aria-label="Evolución de precios de ${escapeHtml(book.title)}">${grid}${minPath}${extension}${series(book.listPrices, '#f59e0b')}${series(book.discountedPrices, '#0f766e', book.gaps ?? [])}<text x="${padding.left}" y="${height - 12}" font-size="11" fill="#76675d">${escapeHtml(firstLabel)}</text><text x="${width - padding.right}" y="${height - 12}" text-anchor="end" font-size="11" fill="#76675d">${escapeHtml(lastLabel)}</text></svg>`;
 }
 
 function currentIndex(book: BookCard): number { return book.labels.length - 1; }

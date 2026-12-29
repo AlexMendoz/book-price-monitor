@@ -13,14 +13,14 @@ const book=(id,title,price,minimum,active)=>({bookId:id,title,author:null,produc
    const file=path.join(dir,`report-${selfContainedCharts}-${width}.html`);
    const expires = Date.now() + 60000;
    fs.writeFileSync(file,buildHtml([
-     {...book(1,'Árbol caro',300,300,true),priceExpiresAt:expires},
-     {...book(2,'Arbol barato',200,100,true),priceExpiresAt:expires},
+     {...book(1,'Árbol caro',300,300,true),timestamps:['2027-01-06T15:00:00Z'],priceExpiresAt:expires},
+     {...book(2,'Arbol barato',200,100,true),timestamps:['2027-01-06T15:00:00Z'],priceExpiresAt:expires},
      {...book(3,'Fuera',50,50,false),priceExpiresAt:expires},
      {...book(4,'Vencido',10,10,true),priceExpiresAt:Date.now()-1,
        labels:['24 dic 2026','2 ene 2027','6 ene 2027'],
        timestamps:['2026-12-24T15:00:00Z','2027-01-02T15:00:00Z','2027-01-06T15:00:00Z'],
        listPrices:[100,110,110],discountedPrices:[30,20,10],discountPercents:[70,82,91]}
-   ],{selfContainedCharts}));
+   ],{selfContainedCharts,cutoff:'2027-01-06T15:00:00Z'}));
    const page=await browser.newPage({viewport:{width,height:850}});const errors=[];
    page.on('pageerror',e=>errors.push(e.message));
    await page.route('https://cdn.jsdelivr.net/**',route=>route.abort());
@@ -30,14 +30,23 @@ const book=(id,title,price,minimum,active)=>({bookId:id,title,author:null,produc
    assert.equal(await page.locator('.book-card:visible').count(),4);
    assert.equal(await page.locator('.book-card--historical-low').count(),1);
    assert.equal(await page.locator('.status-badge--stale').count(),2);
-   assert.match(await page.locator('.price-gaps').textContent(),/Sin registro: 25 dic 2026 al 1 ene 2027/);
+   assert.match(await page.locator('.price-gaps:not(.open-gap)').textContent(),/Sin registro: 25 dic 2026 al 1 ene 2027/);
+   assert.match(await page.locator('.open-gap').textContent(),/Sin registros desde el 29 de septiembre de 2026 \(99 días\)/);
+   const dots = await page.locator('#chart-book-3').evaluate(canvas=>{
+     const [point]=canvas._datasetPoints[1];
+     const pixels=canvas.getContext('2d').getImageData(point.x+10,point.y,100,1).data;
+     let count=0;
+     for(let i=0;i<pixels.length;i+=4) if(pixels[i]===124 && pixels[i+1]===58 && pixels[i+2]===237) count++;
+     return count;
+   });
+   assert.ok(dots>0 && dots<80,'Dotted violet guide after a single observation');
    const colors=await page.locator('#chart-book-4').evaluate(canvas=>{
      const [a,b,c]=canvas._datasetPoints[1];
      const pixel=(p,q)=>Array.from(canvas.getContext('2d').getImageData((p.x+q.x)/2,(p.y+q.y)/2,1,1).data).slice(0,3);
      return [pixel(a,b),pixel(b,c)];
    });
    assert.deepEqual(colors,[[124,58,237],[15,118,110]]);
-   assert.equal(await page.locator('.price-gaps strong').evaluate(label =>
+   assert.equal(await page.locator('.price-gaps:not(.open-gap) strong').evaluate(label =>
      getComputedStyle(label,'::before').backgroundColor), 'rgb(124, 58, 237)');
    await page.locator('#searchInput').fill('arbol');
    await page.locator('#priceFilterSelect').selectOption('current_min');

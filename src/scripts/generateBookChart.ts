@@ -3,8 +3,8 @@ import { escapeHtml, formatCdmxDateTime } from '../utils/format.cjs';
 import '../config/loadEnv';
 import fs from 'node:fs';
 import path from 'node:path';
-import { getBookPriceHistory } from '../services/reportService';
-import { priceGaps, gapStyles, gapSummary, priceLineScript } from '../utils/priceTimeline';
+import { getBookPriceHistory, getLatestSyncAt } from '../services/reportService';
+import { priceAxis, priceGaps, gapStyles, gapSummary, priceLineScript } from '../utils/priceTimeline';
 
 export async function generateBookChartReport(bookId: number) {
   if (!Number.isInteger(bookId) || bookId <= 0) throw new Error('Indica un bookId entero positivo.');
@@ -23,7 +23,9 @@ export async function generateBookChartReport(bookId: number) {
   const listPrices = history.map(row => row.listPrice);
   const discountedPrices = history.map(row => row.discountedPrice);
   const discountPercents = history.map(row => row.discountPercent);
-  const gaps = priceGaps(history.map(row => row.scrapedAt), discountedPrices);
+  const timestamps = history.map(row => row.scrapedAt);
+  const gaps = priceGaps(timestamps, discountedPrices);
+  const axis = priceAxis(timestamps, discountedPrices, await getLatestSyncAt());
   const minDiscountedPrice = discountedPrices.reduce<number | null>(
     (min, current) => {
       if (current === null) return min;
@@ -110,7 +112,7 @@ export async function generateBookChartReport(bookId: number) {
       <h2>Precios</h2>
       <canvas id="priceChart"></canvas>
     </div>
-${gapSummary(gaps)}
+${gapSummary(gaps, axis.open)}
 
     <div class="chart-block">
       <h2>Descuento (%)</h2>
@@ -144,6 +146,7 @@ ${gapSummary(gaps)}
     ${priceLineScript}
     const gaps = ${JSON.stringify(gaps)};
     const labels = ${JSON.stringify(labels)};
+    const axis = priceChartAxis(${JSON.stringify(axis)}, labels);
     const listPrices = ${JSON.stringify(listPrices)};
     const discountedPrices = ${JSON.stringify(discountedPrices)};
     const minDiscountedLine = ${JSON.stringify(minDiscountedLine)};
@@ -151,21 +154,22 @@ ${gapSummary(gaps)}
 
     new Chart(document.getElementById('priceChart'), {
       type: 'line',
+      plugins: [axis.extension],
       data: {
         labels,
         datasets: [
           {
             label: 'Precio lista',
-            data: listPrices
+            data: axis.points(listPrices)
           },
           {
             label: 'Precio con descuento',
-            data: discountedPrices,
+            data: axis.points(discountedPrices),
             ...priceLine(gaps)
           },
           {
             label: 'Precio mínimo histórico',
-            data: minDiscountedLine,
+            data: axis.points(minDiscountedLine),
             borderColor: '#dc2626',
             borderDash: [6, 6],
             pointRadius: 0,
@@ -176,6 +180,8 @@ ${gapSummary(gaps)}
         ]
       },
       options: {
+        scales: { x: axis.scale },
+        plugins: { tooltip: axis.tooltip },
         responsive: true,
         maintainAspectRatio: false
       }
@@ -188,11 +194,13 @@ ${gapSummary(gaps)}
         datasets: [
           {
             label: 'Descuento %',
-            data: discountPercents
+            data: axis.points(discountPercents)
           }
         ]
       },
       options: {
+        scales: { x: axis.scale },
+        plugins: { tooltip: axis.tooltip },
         responsive: true,
         maintainAspectRatio: false
       }

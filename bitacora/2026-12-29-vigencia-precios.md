@@ -25,3 +25,15 @@
 - Pruebas: cambio de ano (24 dic a 2 ene), umbral de tres y cuatro dias,
   lecturas nulas y del mismo dia, colores en SVG, canvas y Chart.js.
   Se conservaron las 9290 observaciones y el archivo history.json sin cambios.
+
+## Intervalos abiertos
+
+- Eje proporcional al tiempo hasta la ultima sincronizacion confirmada en
+  SQLite. Ni el reloj del dispositivo ni una importacion adelantan el corte.
+- El tramo violeta punteado parte del ultimo precio no nulo. Es una guia
+  visual sin puntos interactivos, sin precios inventados ni cambios en minimos.
+  Se reemplaza por el tramo normal al volver a obtener el precio.
+- Corte del 29 de diciembre: 173 libros, 50 intervalos abiertos. Belleza Feroz
+  conserva 54 lecturas y muestra 124 dias desde el 27 de agosto.
+- Validacion: TypeScript, 17 suites, Chromium en escritorio y movil, y
+  comparacion de las 9290 observaciones con history.json.

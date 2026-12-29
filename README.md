@@ -144,6 +144,13 @@ Mexico), el tramo que los une cambia de verde a violeta. Con tres dias o menos
 sigue verde. Bajo la grafica se muestra el intervalo violeta mas reciente;
 despliegalo para consultar los anteriores. No se agregan precios al historial.
 
+El eje temporal llega a la ultima sincronizacion confirmada del catalogo,
+no a la fecha del dispositivo. Si falta un precio desde un dia anterior,
+una guia violeta punteada parte del ultimo precio real y el aviso inferior
+indica cuantos dias han pasado. La guia no representa un precio vigente.
+Al recuperar un precio, el intervalo se cierra con la regla de tres dias.
+Sin una sincronizacion verificable, no se extrapolan fechas del archivo.
+
 ## Telegram y automatizacion
 
 Configura `TELEGRAM_BOT_TOKEN` y `TELEGRAM_CHAT_ID` para notificaciones del job.

@@ -1,11 +1,14 @@
 import { restorePublishedHistory } from './historyArchiveService';
 import { activeMembershipCondition, fromLatestRun, inActiveWishlist } from './activity';
-import { and, asc, eq, sql } from 'drizzle-orm';
+import { and, asc, eq, max, sql } from 'drizzle-orm';
 import { db } from '../db/client';
 import { books, priceSnapshots, wishlistBooks, wishlists } from '../db/schema';
 
-
-
+export async function getLatestSyncAt() {
+  const [run] = await db.select({ at: max(priceSnapshots.scrapedAt) })
+    .from(priceSnapshots).where(fromLatestRun);
+  return run.at;
+}
 
 export async function getAllBooks() {
   return db
