@@ -6,6 +6,13 @@
   <title>Historial de precios - La Torre Ávalon (en Castellano)</title>
   <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
   <style>
+    .price-gaps { margin: 10px 0 0; padding: 9px 12px; background: #f1f5f9;
+    border-radius: 6px; color: #334155; font: 13px/1.45 Arial, sans-serif; }
+  .price-gaps strong::before { content: ''; display: inline-block; width: 20px; height: 3px;
+    background: #7c3aed; margin-right: 6px; vertical-align: middle; }
+  .price-gaps summary { cursor: pointer; }
+  .price-gaps ul { margin: 6px 0 0; padding-left: 18px; max-height: 9em; overflow-y: auto; }
+
     body {
       font-family: Arial, sans-serif;
       margin: 24px;
@@ -71,6 +78,7 @@
       <h2>Precios</h2>
       <canvas id="priceChart"></canvas>
     </div>
+<p class="price-gaps"><strong>Sin registro:</strong> 17 mar 2026 al 28 mar 2026</p>
 
     <div class="chart-block">
       <h2>Descuento (%)</h2>
@@ -297,6 +305,19 @@
   </div>
 
   <script>
+    function priceLine(gaps) {
+    const green = '#0f766e';
+    return {
+      borderColor: green,
+      spanGaps: true,
+      segment: {
+        borderColor: ({ p0DataIndex }) => gaps.some(({ from, to }) =>
+          p0DataIndex >= from && p0DataIndex < to) ? '#7c3aed' : green
+      }
+    };
+  }
+
+    const gaps = [{"from":3,"to":4,"label":"17 mar 2026 al 28 mar 2026"}];
     const labels = ["16 mar 2026, 1:55 p.m.","16 mar 2026, 2:01 p.m.","16 mar 2026, 2:22 p.m.","16 mar 2026, 2:22 p.m.","29 mar 2026, 4:10 p.m.","29 mar 2026, 4:11 p.m.","30 mar 2026, 12:24 a.m.","30 mar 2026, 7:02 a.m.","2 abr 2026, 7:24 p.m.","2 abr 2026, 7:25 p.m.","3 abr 2026, 1:17 p.m.","3 abr 2026, 1:19 p.m.","3 abr 2026, 1:21 p.m.","3 abr 2026, 2:12 p.m.","3 abr 2026, 10:08 p.m.","6 abr 2026, 12:32 p.m.","6 abr 2026, 4:06 p.m.","6 abr 2026, 4:47 p.m.","6 abr 2026, 4:55 p.m.","6 abr 2026, 11:31 p.m.","9 abr 2026, 10:50 a.m.","9 abr 2026, 10:52 a.m.","9 abr 2026, 10:55 a.m.","13 abr 2026, 10:27 a.m.","14 abr 2026, 12:02 p.m.","17 abr 2026, 11:59 a.m.","20 abr 2026, 12:06 p.m.","23 abr 2026, 10:04 a.m.","23 abr 2026, 10:38 a.m."];
     const listPrices = [1027.6,1027.6,1027.6,1027.6,1021.72,1021.72,1021.72,1021.72,1030.45,1030.45,1030.45,1030.45,1030.45,1030.45,1030.45,1030.45,1030.45,1021.11,1030.45,1030.45,1016.62,1016.62,1016.62,1016.62,1016.62,1017.16,1017.16,1024.04,1024.04];
     const discountedPrices = [513.8,513.8,513.8,513.8,510.86,510.86,510.86,613.03,566.75,566.75,618.27,618.27,618.27,618.27,618.27,515.23,515.23,510.55,515.23,515.23,508.31,508.31,508.31,609.97,609.97,610.3,508.58,460.82,460.82];
@@ -314,7 +335,8 @@
           },
           {
             label: 'Precio con descuento',
-            data: discountedPrices
+            data: discountedPrices,
+            ...priceLine(gaps)
           },
           {
             label: 'Precio mínimo histórico',

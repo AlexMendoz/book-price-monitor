@@ -6,6 +6,13 @@
   <title>Historial de precios - No te creas todo lo que piensas</title>
   <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
   <style>
+    .price-gaps { margin: 10px 0 0; padding: 9px 12px; background: #f1f5f9;
+    border-radius: 6px; color: #334155; font: 13px/1.45 Arial, sans-serif; }
+  .price-gaps strong::before { content: ''; display: inline-block; width: 20px; height: 3px;
+    background: #7c3aed; margin-right: 6px; vertical-align: middle; }
+  .price-gaps summary { cursor: pointer; }
+  .price-gaps ul { margin: 6px 0 0; padding-left: 18px; max-height: 9em; overflow-y: auto; }
+
     body {
       font-family: Arial, sans-serif;
       margin: 24px;
@@ -71,6 +78,7 @@
       <h2>Precios</h2>
       <canvas id="priceChart"></canvas>
     </div>
+<details class="price-gaps"><summary><strong>Sin registro:</strong> 11 jul 2026 al 16 jul 2026 (+7 más)</summary><ul><li>27 jun 2026 al 1 jul 2026</li><li>16 jun 2026 al 22 jun 2026</li><li>2 jun 2026 al 7 jun 2026</li><li>7 may 2026 al 28 may 2026</li><li>1 may 2026 al 5 may 2026</li><li>24 abr 2026 al 27 abr 2026</li><li>17 mar 2026 al 28 mar 2026</li></ul></details>
 
     <div class="chart-block">
       <h2>Descuento (%)</h2>
@@ -374,6 +382,19 @@
   </div>
 
   <script>
+    function priceLine(gaps) {
+    const green = '#0f766e';
+    return {
+      borderColor: green,
+      spanGaps: true,
+      segment: {
+        borderColor: ({ p0DataIndex }) => gaps.some(({ from, to }) =>
+          p0DataIndex >= from && p0DataIndex < to) ? '#7c3aed' : green
+      }
+    };
+  }
+
+    const gaps = [{"from":1,"to":2,"label":"17 mar 2026 al 28 mar 2026"},{"from":21,"to":22,"label":"24 abr 2026 al 27 abr 2026"},{"from":23,"to":24,"label":"1 may 2026 al 5 may 2026"},{"from":24,"to":25,"label":"7 may 2026 al 28 may 2026"},{"from":26,"to":27,"label":"2 jun 2026 al 7 jun 2026"},{"from":30,"to":31,"label":"16 jun 2026 al 22 jun 2026"},{"from":33,"to":34,"label":"27 jun 2026 al 1 jul 2026"},{"from":38,"to":39,"label":"11 jul 2026 al 16 jul 2026"}];
     const labels = ["16 mar 2026, 2:22 p.m.","16 mar 2026, 2:22 p.m.","29 mar 2026, 4:10 p.m.","29 mar 2026, 4:11 p.m.","30 mar 2026, 12:24 a.m.","30 mar 2026, 7:02 a.m.","3 abr 2026, 2:12 p.m.","3 abr 2026, 10:08 p.m.","6 abr 2026, 12:32 p.m.","6 abr 2026, 4:06 p.m.","6 abr 2026, 4:48 p.m.","6 abr 2026, 4:55 p.m.","6 abr 2026, 11:31 p.m.","9 abr 2026, 10:50 a.m.","9 abr 2026, 10:52 a.m.","9 abr 2026, 10:55 a.m.","13 abr 2026, 10:27 a.m.","14 abr 2026, 12:02 p.m.","17 abr 2026, 11:59 a.m.","20 abr 2026, 12:07 p.m.","23 abr 2026, 10:04 a.m.","23 abr 2026, 10:38 a.m.","28 abr 2026, 11:37 a.m.","30 abr 2026, 5:32 p.m.","6 may 2026, 1:02 p.m.","29 may 2026, 10:43 a.m.","1 jun 2026, 10:43 a.m.","8 jun 2026, 5:51 p.m.","9 jun 2026, 9:43 a.m.","12 jun 2026, 12:16 p.m.","15 jun 2026, 4:07 p.m.","23 jun 2026, 5:48 p.m.","25 jun 2026, 10:21 a.m.","26 jun 2026, 2:14 p.m.","2 jul 2026, 4:27 p.m.","6 jul 2026, 6:44 p.m.","8 jul 2026, 4:10 p.m.","9 jul 2026, 5:15 p.m.","10 jul 2026, 10:59 a.m.","17 jul 2026, 12:42 p.m."];
     const listPrices = [null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,249,249,249,249,249,null];
     const discountedPrices = [249,249,249,249,249,249,249,249,249,249,246.74,249,249,249,249,249,249,249,249,249,249,249,249,249,249,249,249,249,249,249,249,249,249,249,170,170,170,170,170,249];
@@ -391,7 +412,8 @@
           },
           {
             label: 'Precio con descuento',
-            data: discountedPrices
+            data: discountedPrices,
+            ...priceLine(gaps)
           },
           {
             label: 'Precio mínimo histórico',
