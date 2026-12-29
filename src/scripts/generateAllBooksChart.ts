@@ -4,6 +4,7 @@ import { formatMoney, formatPercent, escapeHtml, formatCdmxDateTime } from '../u
 import { isAtHistoricalLow } from '../services/dealMetrics';
 import { priceExpiresAt } from '../services/priceValidity.cjs';
 import { priceAxis, priceGaps, openGapScript, gapColor, gapStyles, gapSummary, priceLineScript } from '../utils/priceTimeline';
+import { wishlistMarker, wishlistMarkerStyles } from '../utils/wishlistMarker';
 import { reportsDirectory, writeHistoryArchive } from '../services/historyArchiveService';
 import '../config/loadEnv';
 import fs from 'node:fs';
@@ -402,11 +403,7 @@ export function buildHtml(history: BookHistory[], options: GenerateAllBooksChart
       transition: border-color 0.2s ease, box-shadow 0.2s ease, background 0.2s ease;
     }
 
-    .book-card--inactive {
-      background: linear-gradient(180deg, #f8fafc 0%, #fffdf8 52%);
-      border-color: #94a3b8;
-      box-shadow: 0 14px 40px rgba(71, 85, 105, 0.16);
-    }
+    ${wishlistMarkerStyles}
 
     .book-card--historical-low {
       background: linear-gradient(180deg, #ecfdf5 0%, #fffdf8 56%);
@@ -471,7 +468,7 @@ export function buildHtml(history: BookHistory[], options: GenerateAllBooksChart
     }
 
     .status-badges:empty { display: none; }
-    .status-badge--inactive, .status-badge--stale {
+    .status-badge--stale {
       background: #e2e8f0;
       color: #334155;
       border: 1px solid #cbd5e1;
@@ -690,18 +687,18 @@ ${options.cutoff ? `        <div class="summary-chip">Última sincronización: $
                 ? `<img class="cover" src="${escapeHtml(book.reportImageSrc)}" alt="${escapeHtml(book.title)}" />`
                 : `<div class="cover placeholder"></div>`
             }
-            <div>
+            <div>${book.isActive ? '' : wishlistMarker}
               <h2 class="book-title">${escapeHtml(book.title)}</h2>
               <div class="book-meta">
                 ${escapeHtml(book.author ?? 'Autor desconocido')}<br />
                 <span class="last-seen-desktop">Último registro: ${escapeHtml(book.lastScrapedAt)}</span>
-                <span class="last-seen-mobile">Último: ${escapeHtml(shortenDateToDay(book.lastScrapedAt))}</span><br />
+                <span class="last-seen-mobile">Último: ${escapeHtml(shortenDateForAxis(book.lastScrapedAt))}</span><br />
                 ${
                   book.productUrl
                     ? `<a href="${escapeHtml(book.productUrl)}" target="_blank" rel="noopener noreferrer">Abrir libro</a>`
                     : ''
                 }
-                <div class="status-badges">${!book.isActive ? '<span class="status-badge status-badge--inactive">Fuera de lista</span>' : ''}${
+                <div class="status-badges">${
                   book.low ? '<span class="status-badge status-badge--historical-low">Mínimo histórico</span>'
                     : !book.current ? `<span class="status-badge status-badge--stale">${book.hasPrice ? 'Precio desactualizado' : 'Sin precio disponible'}</span>` : ''
                 }</div>
@@ -1131,18 +1128,6 @@ function getSelfContainedChartRendererScript(): string {
     renderAllCharts();
     window.addEventListener('resize', renderAllCharts);
   `.trim();
-}
-
-function shortenDateToDay(value: string): string {
-  const [datePart] = value.split(', ');
-
-  if (!datePart) {
-    return value;
-  }
-
-  const compactDate = datePart.replace(/\sde\s/gi, ' ').replace(/\s+/g, ' ').trim();
-  const dayMatch = compactDate.match(/^\d{1,2}/);
-  return dayMatch ? dayMatch[0] : compactDate;
 }
 
 function shortenDateForAxis(value: string): string {

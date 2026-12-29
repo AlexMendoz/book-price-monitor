@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { formatCdmxDateTime } from '../utils/format.cjs';
 import { gapColor, gapStyles, gapSummary, type PriceGap, type PriceAxis } from '../utils/priceTimeline';
+import { wishlistMarker, wishlistMarkerStyles } from '../utils/wishlistMarker';
 
 type EmbeddedBook = {
   bookId: number;
@@ -105,7 +106,7 @@ function buildHtml(books: BookCard[]): string {
     .filter-target { display:block; height:0; overflow:hidden; }
     .books { display:grid; grid-template-columns:repeat(auto-fit, minmax(330px, 1fr)); gap:18px; }
     .book-card { overflow:hidden; }
-    .book-card.inactive { border-color:#94a3b8; background:linear-gradient(180deg,#f8fafc 0%,#fffdf8 52%); }
+    ${wishlistMarkerStyles}
     .book-card.low { border-color:#059669; background:linear-gradient(180deg,#ecfdf5 0%,#fffdf8 56%); }
     .top { display:grid; grid-template-columns:82px 1fr; gap:14px; padding:18px 18px 0; }
     .cover { width:82px; height:115px; object-fit:cover; border-radius:12px; border:1px solid var(--border); background:#efe7dc; }
@@ -157,14 +158,14 @@ function renderBook(book: BookCard, currentMinPrice: number | null, now: number)
     for (const limit of [500, 600, 700]) if (currentPrice < limit) classes.push('under-' + limit);
     if (currentPrice === currentMinPrice) classes.push('current-min');
   }
-  let badges = book.isActive ? '' : '<span class="badge inactive">Fuera de lista</span>';
+  let badges = '';
   if (low) badges += '<span class="badge low">Mínimo histórico</span>';
   if (currentPrice === null) badges += `<span class="badge inactive">${book.discountedPrices[currentIndex] ? 'Precio desactualizado' : 'Sin precio disponible'}</span>`;
 
   return `<article class="book-card ${classes.join(' ')}">
     <div class="top">
       ${book.reportImageSrc ? `<img class="cover" src="${escapeHtml(book.reportImageSrc)}" alt="${escapeHtml(book.title)}" />` : '<div class="cover"></div>'}
-      <div><h2>${escapeHtml(book.title)}</h2><div class="meta">${escapeHtml(book.author ?? 'Autor desconocido')}<br />Último registro: ${escapeHtml(book.lastScrapedAt ?? book.labels[currentIndex] ?? 'N/D')}<br />${book.productUrl ? `<a href="${escapeHtml(book.productUrl)}">Abrir libro</a>` : ''}<div class="badges">${badges}</div></div></div>
+      <div>${book.isActive ? '' : wishlistMarker}<h2>${escapeHtml(book.title)}</h2><div class="meta">${escapeHtml(book.author ?? 'Autor desconocido')}<br />Último registro: ${escapeHtml(book.lastScrapedAt ?? book.labels[currentIndex] ?? 'N/D')}<br />${book.productUrl ? `<a href="${escapeHtml(book.productUrl)}">Abrir libro</a>` : ''}<div class="badges">${badges}</div></div></div>
     </div>
     <div class="stats">
       <div class="stat"><span class="label">Último precio registrado</span><span class="value">${formatMoney(book.discountedPrices[currentIndex] ?? null)}</span></div>

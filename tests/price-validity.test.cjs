@@ -60,6 +60,12 @@ test('a second sync invalidates old offers without losing history, including que
   assert.equal((phone.match(/<article class="book-card [^"]*current-min/g)||[]).length,1);
   assert.match(phone,/<article class="book-card active low under-500 under-600 under-700 current-min">/);
   assert.equal((phone.match(/<svg /g)||[]).length,5);
+  for (const report of [html,phone]) {
+    const cards = report.match(/<article\b[\s\S]*?<\/article>/g);
+    const marked = cards.filter(card=>card.includes('<span class="wishlist-marker">Fuera de lista</span>'));
+    assert.equal(marked.length,1);
+    assert.match(marked[0],/^<article\b[^>]*inactive/);
+  }
 
   const env = {DATABASE_URL:process.env.DATABASE_URL,TELEGRAM_BOT_TOKEN:'fake',TELEGRAM_CHAT_ID:'fake'};
   const expiresAt = Date.now()+60000;

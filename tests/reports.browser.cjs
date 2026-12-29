@@ -30,6 +30,16 @@ const book=(id,title,price,minimum,active)=>({bookId:id,title,author:null,produc
    assert.equal(await page.locator('.book-card:visible').count(),4);
    assert.equal(await page.locator('.book-card--historical-low').count(),1);
    assert.equal(await page.locator('.status-badge--stale').count(),2);
+   const marker = page.locator('.book-card--inactive .wishlist-marker');
+   assert.equal(await marker.textContent(),'Fuera de lista');
+   assert.equal(await page.locator('.book-card--inactive .last-seen-mobile').textContent(),'Último: 29 sept 2026');
+   assert.ok(await marker.evaluate(el => {
+     const ribbon = getComputedStyle(el,'::after');
+     const title = el.nextElementSibling.getBoundingClientRect();
+     const card = el.closest('.book-card').getBoundingClientRect();
+     return ribbon.clipPath !== 'none' && title.top >= el.getBoundingClientRect().bottom
+       && title.top >= card.top + parseFloat(ribbon.height);
+   }));
    assert.match(await page.locator('.price-gaps:not(.open-gap)').textContent(),/Sin registro: 25 dic 2026 al 1 ene 2027/);
    assert.match(await page.locator('.open-gap').textContent(),/Sin registros desde el 29 de septiembre de 2026 \(99 días\)/);
    const dots = await page.locator('#chart-book-3').evaluate(canvas=>{
@@ -59,6 +69,7 @@ const book=(id,title,price,minimum,active)=>({bookId:id,title,author:null,produc
    assert.equal(await page.locator('.book-card:visible').count(),0);
    await page.locator('#priceFilterSelect').selectOption('all');
    assert.equal(await page.locator('.book-card:visible .book-title').textContent(),'Fuera');
+   assert.ok(await marker.isVisible());
    await page.locator('#sortSelect').selectOption('title');
    await page.locator('#priceFilterSelect').selectOption('all');
    await page.waitForFunction(()=>[...document.querySelectorAll('canvas')].every(c=>c.width>0));
@@ -76,6 +87,7 @@ const book=(id,title,price,minimum,active)=>({bookId:id,title,author:null,produc
    await page.locator('#priceFilterSelect').selectOption('all');
    assert.equal(await page.locator('.book-card:visible').count(),4);
    assert.equal(await page.locator('.status-badge--stale').count(),4);
+   assert.equal(await page.locator('.wishlist-marker').count(),1);
    assert.deepEqual(errors,[]);
    await page.close();
   }
