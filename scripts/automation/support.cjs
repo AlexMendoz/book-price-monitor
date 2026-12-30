@@ -25,7 +25,25 @@ async function retry(operation, wait = sleep) {
   }
 }
 
-async function backupDatabase(database, directory, keep = 7) {
+const retentionMs = 15 * 24 * 60 * 60 * 1000;
+function backupAge(name, now = Date.now()) {
+  const match = /^prices-(\d{4}-\d\d-\d\dT\d\d)-(\d\d)-(\d\d\.\d{3}Z)-[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}\.db$/.exec(name);
+  if (!match) return NaN;
+  return now - Date.parse(`${match[1]}:${match[2]}:${match[3]}`);
+}
+
+function validateBackup(file, requireHistory = false) {
+  const Database = require('better-sqlite3');
+  const copy = new Database(file, { readonly: true, fileMustExist: true });
+  try {
+    if (copy.pragma('quick_check', { simple: true }) !== 'ok') throw new Error('Respaldo SQLite invalido.');
+    if (requireHistory && !copy.prepare('SELECT 1 FROM price_snapshots LIMIT 1').get()) {
+      throw new Error('No se puede respaldar un historico vacio.');
+    }
+  } finally { copy.close(); }
+}
+
+async function backupDatabase(database, directory, requireHistory = false) {
   if (!fs.existsSync(database)) return null;
   const Database = require('better-sqlite3');
   fs.mkdirSync(directory, { recursive: true, mode: 0o700 });
@@ -35,13 +53,15 @@ async function backupDatabase(database, directory, keep = 7) {
     // SQLite's backup API includes committed WAL data; a plain file copy does not.
     await db.backup(target + '.tmp');
     fs.chmodSync(target + '.tmp', 0o600);
-    const copy = new Database(target + '.tmp', { readonly: true });
-    try { if (copy.pragma('quick_check', { simple: true }) !== 'ok') throw new Error('Respaldo SQLite invalido.'); }
-    finally { copy.close(); }
+    validateBackup(target + '.tmp', requireHistory);
     fs.renameSync(target + '.tmp', target);
-  } finally { db.close(); }
-  const backups = fs.readdirSync(directory).filter(name => /^prices-.*\.db$/.test(name)).sort().reverse();
-  for (const name of backups.slice(keep)) fs.unlinkSync(path.join(directory, name));
+  } finally {
+    db.close();
+    fs.rmSync(target + '.tmp', { force: true });
+  }
+  for (const name of fs.readdirSync(directory)) {
+    if (backupAge(name) >= retentionMs) fs.unlinkSync(path.join(directory, name));
+  }
   return target;
 }
 
@@ -75,4 +95,4 @@ async function waitForPages(repository, sha, env, request = fetch, wait = sleep,
   throw new Error('Push realizado; Pages sigue pendiente. La siguiente ejecucion comprobara el mismo commit.');
 }
 
-module.exports = { saveJson, retry, backupDatabase, githubRepository, waitForPages };
+module.exports = { saveJson, retry, backupDatabase, backupAge, retentionMs, validateBackup, githubRepository, waitForPages };

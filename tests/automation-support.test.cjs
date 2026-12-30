@@ -25,14 +25,21 @@ test('consistent SQLite backups retain WAL history and rotate only after success
   try {
     db.pragma('journal_mode = WAL');
     db.exec('CREATE TABLE prices(value INTEGER); INSERT INTO prices VALUES (10)');
-    await backupDatabase(file, backups, 2);
+    await backupDatabase(file, backups);
+    const expired = path.join(backups, 'prices-2001-01-01T00-00-00.000Z-00000000-0000-0000-0000-000000000000.db');
+    fs.writeFileSync(expired, 'old');
+    fs.writeFileSync(path.join(backups, 'prices-other.db'), 'unrelated');
+    await assert.rejects(backupDatabase(file, backups, true), /price_snapshots/);
+    assert.ok(fs.existsSync(expired));
     db.exec('INSERT INTO prices VALUES (20)');
-    const backup = await backupDatabase(file, backups, 2);
+    const backup = await backupDatabase(file, backups);
+    assert.ok(!fs.existsSync(expired));
     const copy = new Database(backup, { readonly: true });
     try { assert.deepEqual(copy.prepare('SELECT value FROM prices').all(), [{ value: 10 }, { value: 20 }]); }
     finally { copy.close(); }
-    await backupDatabase(file, backups, 2);
-    assert.equal(fs.readdirSync(backups).filter(name => name.endsWith('.db')).length, 2);
+    await backupDatabase(file, backups);
+    assert.equal(fs.readdirSync(backups).filter(name => name.endsWith('.db')).length, 4);
+    assert.ok(fs.existsSync(path.join(backups, 'prices-other.db')));
     assert.equal(db.prepare('SELECT COUNT(*) AS n FROM prices').get().n, 2);
     assert.equal(await backupDatabase(path.join(folder, 'missing.db'), backups), null);
   } finally { db.close(); fs.rmSync(folder, { recursive: true, force: true }); }

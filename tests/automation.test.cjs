@@ -44,7 +44,12 @@ test('isolated automation publishes only after success and retains failed output
     git(source, 'remote', 'add', 'origin', remote); git(source, 'push', '-u', 'origin', 'master');
     fs.writeFileSync(path.join(source, 'reports/history.json'), 'uncommitted user report');
     const execute = (program, args, cwd) => program === 'git' ? git(cwd, ...args) : '';
-    const options = { repository: 'test/repo', verifyPages: async () => 'https://github.com/test/repo/actions/runs/1', wait: async () => {} };
+    let snapshots = 0, uploads = 0;
+    const drive = {
+      queue() { snapshots++; },
+      flush() { if (++uploads === 1) throw new Error('Drive offline'); },
+    };
+    const options = { drive, repository: 'test/repo', verifyPages: async () => 'https://github.com/test/repo/actions/runs/1', wait: async () => {} };
     await main(source, execute, (_program, args, options) => {
       assert.equal(args[1], 'run-job-headless');
       assert.equal(options.env.DATABASE_URL, path.join(source, 'data/prices.db'));
@@ -93,6 +98,8 @@ test('isolated automation publishes only after success and retains failed output
     let executed = false;
     await main(source, execute, () => { executed = true; return { status: 0 }; }, options);
     assert.equal(executed, false);
+    assert.equal(snapshots, 2);
+    assert.equal(uploads, 6);
     assert.equal(fs.existsSync(path.join(source, '.automation/run.lock')), false);
   } finally {
     process.env = saved;

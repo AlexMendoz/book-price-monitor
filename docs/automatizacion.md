@@ -32,7 +32,7 @@ debe estar disponible en el entorno del servicio de usuario.
   su perfil de navegador. El bloqueo existente del job evita compartir la base
   entre jobs simultaneos. No ejecutes otros escritores de SQLite en paralelo.
 - Antes de recolectar crea un respaldo consistente de SQLite (incluye WAL) en
-  `.automation/backups/`. Conserva los siete ultimos respaldos correctos. Un
+  `.automation/backups/`. Conserva los respaldos de los ultimos 15 dias. Un
   fallo al respaldar detiene la recoleccion. No restaura respaldos automaticamente.
 - Ejecuta run-job-headless: extrae, genera reportes/menu y encola oportunidades.
 - Solo si termina bien, permite versionar los dos menus, el historico web,
@@ -71,6 +71,15 @@ no se sobrescriben. No borres `.automation/checkout` con cambios pendientes.
 Los cambios a runScheduledJob.ts y notificationOutbox.cjs deben estar publicados
 en master para que la copia aislada use la nueva cola de oportunidades. El runner
 del timer se lee del proyecto original y no necesita reinstalarse por estos cambios.
+
+## Google Drive
+
+Con Drive configurado, el timer respalda la base de libros despues de una
+recoleccion exitosa. Conserva las copias fechadas durante 15 dias sin recortar
+el historico de precios. Un fallo de Drive no bloquea GitHub Pages.
+
+Consulta el [README de Google Drive](google-drive/README.md) para conectar
+Rclone, descargar una copia en Mac o reintentar una subida pendiente.
 
 ## Revisar y recuperar
 

@@ -3,6 +3,7 @@ const path = require('node:path');
 const { randomUUID } = require('node:crypto');
 const { spawnSync } = require('node:child_process');
 const { saveJson, retry, backupDatabase, githubRepository, waitForPages } = require('./support.cjs');
+const { createDrive, config: driveConfig } = require('./drive.cjs');
 const outbox = require('../../src/services/notificationOutbox.cjs');
 
 const root = path.resolve(__dirname, '../..');
@@ -57,6 +58,7 @@ async function main(projectRoot = root, execute = command, runJob = spawnSync, o
   fs.mkdirSync(folder, { recursive: true, mode: 0o700 });
   const checkout = path.join(folder, 'checkout');
   const manual = options.manual ?? process.argv.includes('--manual');
+  const drive = options.drive ?? ((process.platform === 'linux' || manual) && fs.existsSync(driveConfig) ? createDrive(folder) : null);
   const network = operation => retry(operation, options.wait);
   let lock, state;
   const save = updates => {
@@ -105,6 +107,10 @@ async function main(projectRoot = root, execute = command, runJob = spawnSync, o
     if (state.stage === 'collect') {
       const job = runJob('npm', ['run', manual ? 'run-job-manual' : 'run-job-headless'], { cwd: checkout, env, stdio: 'inherit', timeout: manual ? undefined : 30 * 60 * 1000 });
       if (job.status !== 0) throw new Error('El job fallo; no se publicaran datos parciales. Usa automation:manual tras revisar el problema.');
+      if (drive) {
+        try { await drive.queue(env.DATABASE_URL); }
+        catch (error) { notice(`No se pudo crear el respaldo de Drive: ${error.message}`); }
+      }
       save({ stage: 'commit' });
       notice('Datos recolectados y reportes generados. Publicacion pendiente.');
     }
@@ -151,6 +157,11 @@ async function main(projectRoot = root, execute = command, runJob = spawnSync, o
     process.exitCode = 1;
   } finally {
     if (lock !== undefined) {
+      // Retry pending snapshots even when resuming an earlier push or deployment.
+      if (drive) {
+        try { drive.flush(); }
+        catch (error) { notice(`Respaldo de Drive pendiente: ${error.message} Reintenta con npm run drive:retry.`); }
+      }
       try { await drain(); }
       finally { fs.closeSync(lock); fs.unlinkSync(path.join(folder, 'run.lock')); }
     }

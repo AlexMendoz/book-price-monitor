@@ -35,6 +35,10 @@
     "automation:install": "node scripts/automation/install.cjs",
     "automation:run": "node scripts/automation/run.cjs",
     "automation:manual": "node scripts/automation/run.cjs --manual",
+    "drive:setup": "node scripts/automation/drive.cjs setup",
+    "drive:backup": "node scripts/automation/drive.cjs backup",
+    "drive:retry": "node scripts/automation/drive.cjs retry",
+    "drive:download": "node scripts/automation/drive.cjs download",
     "automation:status": "node scripts/automation/run.cjs --status"
   },
   "dependencies": {

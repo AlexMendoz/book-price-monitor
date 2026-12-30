@@ -195,6 +195,7 @@ siguen versionados en `rosas_rojas/`; esto no los hace privados en el repositori
 ## Estructura y bitacora
 
 - [Automatizacion diaria con systemd y recuperacion manual](docs/automatizacion.md).
+- [Respaldar SQLite en Google Drive y descargar una copia en Mac](docs/google-drive/README.md).
 
 - `src/services/wishlistSyncService.ts`: sincronizacion compartida y transaccion.
 - `src/services/historyArchiveService.ts`: recuperacion y respaldo portable.
