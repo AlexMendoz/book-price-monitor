@@ -108,6 +108,8 @@ nada por sí solos.
 
 ## Consultar el historial en Mac
 
+Para la primera instalación, sigue la [guía paso a paso para macOS](MAC.md).
+
 Usa el mismo cliente personal y cuenta de Google. No copies el archivo
 `rclone.conf` de Linux ni instales el timer en Mac.
 
